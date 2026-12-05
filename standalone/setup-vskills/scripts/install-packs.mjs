@@ -37,13 +37,32 @@ function timestamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
+function normalizeRepo(url) {
+  return (url ?? '').trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
+}
+
+function gitOrigin(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 function checkout(pack, packsDir, log) {
   const override = process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
   if (override) return path.resolve(override);
   const dir = path.join(packsDir, pack.id);
   try {
     if (existsSync(path.join(dir, '.git'))) {
-      execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet'], { stdio: 'pipe' });
+      const origin = gitOrigin(dir);
+      if (origin && pack.repo && normalizeRepo(origin) !== normalizeRepo(pack.repo)) {
+        // Never silently pull the wrong upstream, and never delete a checkout
+        // that might not be ours. Name the fix instead of looping forever.
+        log.push(`${pack.id}: checkout at ${dir} is ${origin}, not ${pack.repo} — left untouched; delete ${dir} (or set VSKILLS_PACK_${pack.id.toUpperCase()}) to repair`);
+      } else {
+        execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet'], { stdio: 'pipe' });
+      }
     } else {
       execFileSync('git', ['clone', '--depth', '1', '--quiet', pack.repo, dir], { stdio: 'pipe' });
     }
@@ -95,14 +114,20 @@ function gitHead(dir) {
 }
 
 export async function readLockfile(installRoot) {
-  return readFile(path.join(installRoot, LOCKFILE), 'utf8')
+  const parsed = await readFile(path.join(installRoot, LOCKFILE), 'utf8')
     .then((raw) => JSON.parse(raw))
-    .catch(() => ({ version: 1, packs: {} }));
+    .catch(() => null);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { version: 1, packs: {} };
+  if (!parsed.packs || typeof parsed.packs !== 'object' || Array.isArray(parsed.packs)) parsed.packs = {};
+  return parsed;
 }
 
 async function writeLockfile(installRoot, lockfile) {
   await mkdir(installRoot, { recursive: true });
-  await writeFile(path.join(installRoot, LOCKFILE), `${JSON.stringify(lockfile, null, 2)}\n`, 'utf8');
+  const file = path.join(installRoot, LOCKFILE);
+  const tmp = `${file}.tmp-${process.pid}`;
+  await writeFile(tmp, `${JSON.stringify(lockfile, null, 2)}\n`, 'utf8');
+  await rename(tmp, file);
 }
 
 export async function installPacks({ installRoot, targets, packs = PACKS, packsDir, force = false }) {
@@ -122,14 +147,26 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
   for (const pack of packs) {
     const override = Boolean(process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`]) || Boolean(pack.dir);
     const root = pack.dir ?? checkout(pack, packsDir, log);
-    // Provenance is recorded for every pack in the run, even one with nothing
-    // new to link: the point is which upstream commit the machine is on.
-    lockfile.packs[pack.id] = {
-      repo: pack.repo ?? null,
-      head: gitHead(root),
-      updated: new Date().toISOString(),
-      ...(override ? { override: true } : {}),
-    };
+    // Provenance is recorded only when there is something real to record:
+    // a failed first clone leaves no checkout, and stamping a null entry
+    // would turn an honest never-installed into a misleading unresolved.
+    if (existsSync(root)) {
+      const entry = {
+        repo: pack.repo ?? null,
+        head: gitHead(root),
+        updated: new Date().toISOString(),
+        ...(override ? { override: true } : {}),
+      };
+      const origin = gitOrigin(root);
+      if (origin) entry.origin = origin;
+      // A temporarily unreadable head must not erase a previously good one
+      // for the same checkout; a genuine non-git source records null.
+      if (entry.head == null && lockfile.packs[pack.id]?.head && gitOrigin(root) != null) {
+        entry.head = lockfile.packs[pack.id].head;
+        entry.headStale = true;
+      }
+      lockfile.packs[pack.id] = entry;
+    }
     const dirs = (await skillDirs(path.join(root, pack.skills), pack.skip))
       .filter((dir) => !pack.only || pack.only.includes(path.basename(dir)));
     for (const dir of dirs) {
@@ -177,17 +214,30 @@ export async function packStatus({ installRoot, packs = PACKS, packsDir, remote 
     const entry = lockfile.packs?.[pack.id];
     const override = process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
     const liveDir = override ? path.resolve(override) : packsDir ? path.join(packsDir, pack.id) : null;
-    const liveHead = liveDir && existsSync(liveDir) ? gitHead(liveDir) : null;
-    const installed = liveHead ?? entry?.head ?? null;
+    const liveExists = liveDir != null && existsSync(liveDir);
+    // A live checkout that exists but yields no head is unresolved — the
+    // lockfile may not rescue it, because it describes a past install, not
+    // the directory the machine actually has. Only with no live checkout at
+    // all is the lockfile the best evidence left.
+    const liveHead = liveExists ? gitHead(liveDir) : null;
+    const installed = liveExists ? liveHead : entry?.head ?? null;
     const repo = pack.repo ?? entry?.repo ?? null;
-    if (!installed && !entry) {
+    if (!liveExists && !entry) {
       rows.push({ id: pack.id, state: 'never-installed', installed: null, upstream: null });
       continue;
     }
+    if (!installed) {
+      rows.push({ id: pack.id, state: 'unresolved', installed: null, upstream: null, override: Boolean(entry?.override || override) });
+      continue;
+    }
+    const origin = liveExists ? gitOrigin(liveDir) : entry?.origin ?? null;
+    if (origin && repo && normalizeRepo(origin) !== normalizeRepo(repo)) {
+      rows.push({ id: pack.id, state: 'repo-mismatch', installed, upstream: null, override: Boolean(entry?.override || override) });
+      continue;
+    }
     const upstream = repo ? await remote(repo) : null;
-    const state = !installed ? 'unresolved'
-      : upstream == null ? 'upstream-unknown'
-        : upstream === installed ? 'current' : 'differs';
+    const state = upstream == null ? 'upstream-unknown'
+      : upstream === installed ? 'current' : 'differs';
     rows.push({ id: pack.id, state, installed, upstream, override: Boolean(entry?.override || override) });
   }
   return rows;
@@ -202,8 +252,11 @@ async function main() {
       if (row.state === 'never-installed') console.log(`${row.id}: never installed`);
       else if (row.state === 'current') console.log(`${row.id}: ${short(row.installed)} — current`);
       else if (row.state === 'differs') {
-        console.log(`${row.id}: ${short(row.installed)} installed, upstream is ${short(row.upstream)} — re-run install-packs to update`);
-      } else if (row.state === 'unresolved') console.log(`${row.id}: installed, but the checkout's HEAD could not be resolved`);
+        const remedy = row.override ? 'update the override checkout, or unset the override and re-run install-packs' : 're-run install-packs to update';
+        console.log(`${row.id}: ${short(row.installed)} installed, upstream is ${short(row.upstream)} — ${remedy}`);
+      } else if (row.state === 'repo-mismatch') {
+        console.log(`${row.id}: checkout came from a different repo than configured — delete the pack cache or set the override, then re-run install-packs`);
+      } else if (row.state === 'unresolved') console.log(`${row.id}: present, but no HEAD could be resolved — nothing is known to be installed`);
       else console.log(`${row.id}: ${short(row.installed)} installed, upstream unreadable (offline?)${row.override ? ' — override checkout, never pulled' : ''}`);
     }
     return;

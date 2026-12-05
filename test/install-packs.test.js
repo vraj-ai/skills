@@ -205,3 +205,90 @@ test('packStatus treats an unreadable upstream as unknown, not current', async (
     await cleanup(tmp);
   }
 });
+
+test('a present but unreadable live checkout is unresolved, never rescued by the lockfile', async () => {
+  const tmp = await makeTmpDir('vskills-packs-rescue-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    const live = path.join(tmp, 'not-a-repo');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.mkdir(live, { recursive: true });
+    await fs.writeFile(
+      path.join(installRoot, '.vskills-packs.lock.json'),
+      JSON.stringify({ version: 1, packs: { pstack: { repo: 'https://example.com/p.git', head: 'aaa', updated: '2026-01-01T00:00:00Z' } } }),
+    );
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const rows = await packStatus({
+      installRoot,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+      packsDir: tmp,
+      remote: async () => 'aaa',
+    });
+    // tmp/pstack does not exist, so the lockfile is the evidence: current.
+    assert.equal(rows[0].state, 'current');
+    process.env.VSKILLS_PACK_PSTACK = live;
+    try {
+      const rescued = await packStatus({
+        installRoot,
+        packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+        remote: async () => 'aaa',
+      });
+      assert.equal(rescued[0].state, 'unresolved', 'an unreadable live checkout must not inherit the lockfile head');
+    } finally {
+      delete process.env.VSKILLS_PACK_PSTACK;
+    }
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a failed first install writes no lockfile entry, so status stays never-installed', async () => {
+  const tmp = await makeTmpDir('vskills-packs-failed-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    // A pack whose source directory does not exist at all: the clone target
+    // that never materialised.
+    const missing = { id: 'pstack', dir: path.join(tmp, 'missing'), skills: 'skills' };
+    await installPacks({ installRoot, targets: [], packs: [missing] });
+    const { readLockfile, packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const lock = await readLockfile(installRoot);
+    assert.equal(lock.packs.pstack, undefined, 'no entry for a source that does not exist');
+    const rows = await packStatus({ installRoot, packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }], remote: async () => 'aaa' });
+    assert.equal(rows[0].state, 'never-installed');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a checkout from a different upstream is repo-mismatch, not current', async () => {
+  const tmp = await makeTmpDir('vskills-packs-mismatch-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    const packRepo = path.join(tmp, 'pstack');
+    await writeSkill(tmp, 'pstack/skills/one', { name: 'one', body: 'one' });
+    execFileSync('git', ['init', '-q', packRepo]);
+    execFileSync('git', ['-C', packRepo, 'add', '.']);
+    execFileSync('git', ['-C', packRepo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
+    execFileSync('git', ['-C', packRepo, 'remote', 'add', 'origin', 'https://example.com/UNRELATED.git']);
+    const head = execFileSync('git', ['-C', packRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const rows = await packStatus({
+      installRoot,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+      packsDir: tmp,
+      remote: async () => head,
+    });
+    assert.equal(rows[0].state, 'repo-mismatch', 'even SHA equality must not launder the wrong upstream');
+  } finally {
+    await cleanup(tmp);
+  }
+});
