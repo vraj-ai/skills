@@ -43,7 +43,11 @@ function normalizeRepo(url) {
 
 function gitOrigin(dir) {
   try {
-    return execFileSync('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    // Not `git config --get remote.origin.url`: a multi-valued key returns the
+    // last value there while fetch uses the first, which would let a validated
+    // benign value launder a malicious fetch target. `remote get-url` reports
+    // the effective fetch URL — the exact thing being validated.
+    return execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
   } catch {
     return null;
   }
