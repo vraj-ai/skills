@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 1.3.0
+version: 1.4.0
 description: Check, attest, and export the ship record every delivery skill shares. Reads the record at $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md, validates its fields, phases, and sizes, reports whether the recorded branch still points at the recorded head, and fails closed on a required-but-stale record. Use from ship, land, snapshot, and resume-work, or directly when a record looks stale.
 dependencies: []
 recommended: false
@@ -16,11 +16,11 @@ The record lives inside git's own directory, so it is never committed and every 
 ## Commands
 
 ```sh
-node <install-root>/ship-record/scripts/ship-record.mjs              # every open record
-node <install-root>/ship-record/scripts/ship-record.mjs <slug>       # one record, any phase
+vskills record              # every open record
+vskills record <slug>       # one record, any phase
 ```
 
-`<install-root>` is the vskills install root, `~/.agents/skills` on every host vskills installs into. Write it out in full: Windows shells do not expand `~` for `node`.
+`vskills record` is the CLI's passthrough: it resolves the installed ship-record script and runs it with the arguments given, so the same command works on every host and install root. When the vskills CLI is not on PATH, fall back to `node <install-root>/ship-record/scripts/ship-record.mjs` with `<install-root>` written out in full — Windows shells do not expand `~` for `node`.
 
 A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its phase and size are known values, and `Updated` matches `<ISO time>, <branch> at <head SHA>, <worktree>` with a parseable time.
 

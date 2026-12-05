@@ -8,6 +8,7 @@ import { runInit } from '../src/commands/init.js';
 import { runUpdate } from '../src/commands/update.js';
 import { runList } from '../src/commands/list.js';
 import { runAdd } from '../src/commands/add.js';
+import { resolveShipRecordScript } from '../src/shiprecord.js';
 import { readConfig, writeConfig } from '../src/config.js';
 import { readManifest } from '../src/manifest.js';
 import { discoverSkills } from '../src/discovery.js';
@@ -31,6 +32,7 @@ Usage:
   vskills update [skill...]       Update installed skills (all, or just the named ones)
   vskills update --force <skill>  Overwrite a locally-modified (drifted) skill
   vskills list                    Show every skill and its local install status
+  vskills record <args...>        Run the installed ship-record tool with these arguments
 
 Options:
   -h, --help     Show this help
@@ -136,10 +138,25 @@ export async function main(argv) {
     return 0;
   }
 
-  if (!['init', 'add', 'update', 'list'].includes(command)) {
+  if (!['init', 'add', 'update', 'list', 'record'].includes(command)) {
     console.error(`unknown command: ${command}`);
     console.log(HELP);
     return 1;
+  }
+
+  if (command === 'record') {
+    const script = resolveShipRecordScript({ installRoot, repoRoot });
+    if (!script) {
+      console.error('vskills record: ship-record is not installed and no bundled copy exists — run vskills add ship-record');
+      return 1;
+    }
+    const { spawnSync } = await import('node:child_process');
+    const result = spawnSync(process.execPath, [script, ...rest], { stdio: 'inherit' });
+    if (result.error) {
+      console.error(`vskills record: ${result.error.message}`);
+      return 1;
+    }
+    return result.status ?? 1;
   }
 
   const { targets, selection: storedSelection } = await readConfig(installRoot);

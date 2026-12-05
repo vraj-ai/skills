@@ -13,8 +13,8 @@ because a hook cannot know them.
 ## Running it
 
 ```sh
-node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe            # the one open record for this branch and worktree
-node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe <slug>     # a named record
+vskills record observe            # the one open record for this branch and worktree
+vskills record observe <slug>     # a named record
 ```
 
 Without a slug it takes the single open record whose `Updated` line names the
@@ -34,10 +34,10 @@ before context compaction:
 {
   "hooks": {
     "Stop": [
-      { "hooks": [ { "type": "command", "command": "node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe" } ] }
+      { "hooks": [ { "type": "command", "command": "vskills record observe" } ] }
     ],
     "PreCompact": [
-      { "hooks": [ { "type": "command", "command": "node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe" } ] }
+      { "hooks": [ { "type": "command", "command": "vskills record observe" } ] }
     ]
   }
 }

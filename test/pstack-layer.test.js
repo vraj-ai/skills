@@ -53,7 +53,7 @@ test('snapshot maps to ketchup and keeps the resume note', async () => {
   assert.match(snapshot, /\/ketchup/);
   assert.match(snapshot, /head SHA/);
   assert.match(snapshot, /does not replace the record/);
-  assert.match(snapshot, /ship-record\.mjs/);
+  assert.match(snapshot, /vskills record/);
 });
 
 // pstack skills are model-invocable and install into ~/.agents/packs/pstack,
