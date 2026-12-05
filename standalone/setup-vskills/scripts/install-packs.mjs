@@ -56,12 +56,13 @@ function checkout(pack, packsDir, log) {
   try {
     if (existsSync(path.join(dir, '.git'))) {
       const origin = gitOrigin(dir);
-      if (origin && pack.repo && normalizeRepo(origin) !== normalizeRepo(pack.repo)) {
-        // Never silently pull the wrong upstream, and never delete a checkout
-        // that might not be ours. Name the fix instead of looping forever.
-        log.push(`${pack.id}: checkout at ${dir} is ${origin}, not ${pack.repo} — left untouched; delete ${dir} (or set VSKILLS_PACK_${pack.id.toUpperCase()}) to repair`);
+      if (!origin || (pack.repo && normalizeRepo(origin) !== normalizeRepo(pack.repo))) {
+        // Never silently pull an unvalidated upstream — a renamed or missing
+        // origin would make a bare pull follow whatever the branch tracks.
+        // And never delete a checkout that might not be ours: name the fix.
+        log.push(`${pack.id}: checkout at ${dir} has origin ${origin ?? '(none)'}, not ${pack.repo} — left untouched; delete ${dir} (or set VSKILLS_PACK_${pack.id.toUpperCase()}) to repair`);
       } else {
-        execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet'], { stdio: 'pipe' });
+        execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet', 'origin', 'HEAD'], { stdio: 'pipe' });
       }
     } else {
       execFileSync('git', ['clone', '--depth', '1', '--quiet', pack.repo, dir], { stdio: 'pipe' });
@@ -150,18 +151,24 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
     // Provenance is recorded only when there is something real to record:
     // a failed first clone leaves no checkout, and stamping a null entry
     // would turn an honest never-installed into a misleading unresolved.
-    if (existsSync(root)) {
+    // A source is real when it has a git identity or yields at least one
+    // skill. An empty debris directory left by a failed clone is neither,
+    // and stamping it would turn an honest never-installed into unresolved.
+    const isGit = existsSync(path.join(root, '.git'));
+    const head = gitHead(root);
+    const real = existsSync(root) && (head != null || isGit || (await skillDirs(root)).length > 0);
+    if (real) {
       const entry = {
         repo: pack.repo ?? null,
-        head: gitHead(root),
+        head,
         updated: new Date().toISOString(),
         ...(override ? { override: true } : {}),
       };
       const origin = gitOrigin(root);
       if (origin) entry.origin = origin;
       // A temporarily unreadable head must not erase a previously good one
-      // for the same checkout; a genuine non-git source records null.
-      if (entry.head == null && lockfile.packs[pack.id]?.head && gitOrigin(root) != null) {
+      // for the same git checkout; a genuine non-git source records null.
+      if (entry.head == null && lockfile.packs[pack.id]?.head && isGit) {
         entry.head = lockfile.packs[pack.id].head;
         entry.headStale = true;
       }

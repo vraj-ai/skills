@@ -292,3 +292,57 @@ test('a checkout from a different upstream is repo-mismatch, not current', async
     await cleanup(tmp);
   }
 });
+
+test('a failed clone into a pre-existing empty target writes no lockfile entry', async () => {
+  const tmp = await makeTmpDir('vskills-packs-debris-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    const packsDir = path.join(tmp, 'packs');
+    await fs.mkdir(path.join(packsDir, 'pstack'), { recursive: true }); // debris: empty target
+    await installPacks({
+      installRoot,
+      targets: [],
+      packsDir,
+      packs: [{ id: 'pstack', repo: 'https://127.0.0.1:1/x.git', skills: 'skills' }],
+    });
+    const { readLockfile, packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const lock = await readLockfile(installRoot);
+    assert.equal(lock.packs.pstack, undefined, 'debris is not provenance');
+    const rows = await packStatus({ installRoot, packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }], packsDir, remote: async () => 'aaa' });
+    assert.ok(rows[0].state === 'never-installed' || rows[0].state === 'unresolved', `got ${rows[0].state}`);
+    assert.notEqual(rows[0].state, 'current');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a checkout whose origin was renamed away is not pulled', async () => {
+  const tmp = await makeTmpDir('vskills-packs-renamed-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    const packsDir = path.join(tmp, 'packs');
+    const packRepo = path.join(packsDir, 'pstack');
+    await writeSkill(tmp, 'seed/skills/one', { name: 'one', body: 'one' });
+    execFileSync('git', ['init', '-q', packRepo]);
+    execFileSync('git', ['-C', packRepo, 'add', '.']);
+    execFileSync('git', ['-C', packRepo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init', '--allow-empty']);
+    execFileSync('git', ['-C', packRepo, 'remote', 'add', 'upstream', 'https://example.com/WRONG.git']);
+    // No 'origin' remote at all: a bare pull would follow the branch's tracking
+    // remote; the installer must refuse instead.
+    const { log } = await installPacks({
+      installRoot,
+      targets: [],
+      packsDir,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git', skills: 'skills' }],
+    });
+    assert.ok((log ?? []).some((line) => line.includes('left untouched')), `expected refusal, log: ${JSON.stringify(log)}`);
+  } finally {
+    await cleanup(tmp);
+  }
+});
