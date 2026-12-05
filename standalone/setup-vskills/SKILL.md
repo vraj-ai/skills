@@ -1,7 +1,7 @@
 ---
 name: setup-vskills
-version: 2.1.0
-description: Set up or update vskills on this machine and in a project. Installs and updates the vskills catalogue plus the pstack, Addy Osmani, and Matt Pocock skill packs, runs setup-pstack, then sets the project up with a first design, a verification skill, and an AGENTS.md, explaining each step to the user as it goes. Re-running it is the update.
+version: 2.2.0
+description: Set up or update vskills on this machine and in a project. Installs and updates the vskills catalogue plus the pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, runs setup-pstack, then sets the project up with a first design, a verification skill, and an AGENTS.md, explaining each step to the user as it goes. Re-running it is the update.
 recommended: true
 ---
 
@@ -22,19 +22,23 @@ npx @vskills/cli update    # later runs; skips anything the user edited
 
 From a clone of this repo, `node bin/vskills.js init` does the same with no npm. Init classifies each skill as install, up-to-date, adopt, update, or conflict, and backs up anything it overwrites to `<install-root>/.vskills-backup/`.
 
-**Skill packs.** pstack, Addy Osmani's agent-skills, and Matt Pocock's skills, from their upstream repos:
+**Skill packs.** pstack, Addy Osmani's agent-skills, Matt Pocock's skills, and caldoai's `untangle-codebase`, from their upstream repos:
 
 ```bash
 node <install-root>/setup-vskills/scripts/install-packs.mjs
 ```
 
-It clones each pack into `~/.agents/packs/<pack>` (pulls on later runs) and links every skill into the install root and each agent target. Priority settles name collisions: the vskills catalogue, then pstack, then Addy Osmani, then Matt Pocock. The losing skill is skipped and reported, so pstack's `/teach` and `/tdd` stay pstack's. `VSKILLS_PACK_<ID>=<dir>` uses an existing checkout as it is and never pulls it.
+It clones each pack into `~/.agents/packs/<pack>` (pulls on later runs) and links every skill into the install root and each agent target. Priority settles name collisions: the vskills catalogue, then pstack, then Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and reported, so pstack's `/teach` and `/tdd` stay pstack's. caldoai is filtered to `untangle-codebase` alone, the skill ship's untangle gate invokes. `VSKILLS_PACK_<ID>=<dir>` uses an existing checkout as it is and never pulls it.
+
+Every run records what was installed — each pack's repo, resolved HEAD, and install time — in `<install-root>/.vskills-packs.lock.json`. `node <install-root>/setup-vskills/scripts/install-packs.mjs --status` compares that record against upstream HEADs and says which packs moved. Show the user the status when they ask whether their packs are current; an override checkout (`VSKILLS_PACK_<ID>`) is never pulled, so say when one is pinned behind.
 
 Anything already at a pack skill's path (a hand-installed copy, a link elsewhere) is left alone and reported. Show the user that list. Rerun with `--force` only after they agree. It backs up a real directory before replacing it.
 
-Confirm with `npx @vskills/cli list` and check that `recall`, `how`, `why`, `teach`, `architect`, `grill`, `issues`, `ship`, `land`, `snapshot`, `resume-work`, `poteto-mode`, `create-verification-skill`, and `maintain-verification-skill` resolve in the install root.
+Confirm with `npx @vskills/cli list` and check that `recall`, `how`, `why`, `teach`, `architect`, `grill`, `issues`, `ship`, `land`, `snapshot`, `resume-work`, `poteto-mode`, `create-verification-skill`, `maintain-verification-skill`, and `untangle-codebase` resolve in the install root.
 
 In Claude Code, pstack skills use Cursor names. Point the user at `~/.agents/packs/pstack/pstack/docs/harness/claude-code.md`, which maps them (`Task` to `Agent`, model slugs, rules paths). The official alternative is the plugin (`/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`), which prefixes every command as `/pstack:<name>`. Use one or the other, not both.
+
+**Checkpoint hooks.** Offer automatic ship-record checkpoints, and say what they do in one sentence: at the end of a turn and before context compaction, `observe` captures the branch, head, and dirty state next to the open ship record, so `snapshot` and `resume-work` can tell a stale record from a fresh one. Nothing is written without consent. On a yes, merge the hook entries from ship-record's references/hooks.md into the host's settings file — project or user level as the user prefers — preserving hooks already there rather than replacing the file. Hosts without a verified hook event skip this; the phase-boundary `observe` calls in the skill text already cover them. Never write a hook into a host the user did not name.
 
 Tell the user to restart the harness. Skills load once per session.
 
