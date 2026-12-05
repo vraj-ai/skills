@@ -42,6 +42,13 @@ zero-dependency installer.
 npx @vskills/cli init
 ```
 
+For the full workflow install the CLI globally, so `vskills record` and the
+checkpoint hooks can resolve it in every shell:
+
+```
+npm install -g @vskills/cli
+```
+
 **2. Set up.** In your agent, run `/setup-vskills`. It installs the
 pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, routes models with
 `/setup-pstack`, and offers to give your project a first design, a

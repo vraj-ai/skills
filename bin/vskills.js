@@ -156,7 +156,12 @@ export async function main(argv) {
       console.error(`vskills record: ${result.error.message}`);
       return 1;
     }
-    return result.status ?? 1;
+    if (result.status != null) return result.status;
+    if (result.signal) {
+      console.error(`vskills record: ship-record was killed by ${result.signal}`);
+      return 128;
+    }
+    return 1;
   }
 
   const { targets, selection: storedSelection } = await readConfig(installRoot);

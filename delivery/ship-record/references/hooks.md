@@ -47,6 +47,14 @@ Merge those entries into hooks you already have rather than replacing the file.
 The command exits 0 in every failure mode, so a hook that fires outside a
 repository is harmless.
 
+`vskills record` must resolve in the host's shell: install the CLI globally
+(`npm install -g @vskills/cli`) and remember GUI-launched hosts often read a
+sparser PATH than your terminal. If `vskills` is not reliably on PATH, write
+the node form instead, with the install root in full —
+`node <install-root>/ship-record/scripts/ship-record.mjs observe` — which has
+no PATH dependency beyond `node` itself. A hook that cannot resolve its
+command checkpoints nothing.
+
 Hosts without a verified hook event are not worse off than before: the skill
 text asks the agent to run `observe` at each phase boundary, and `check` still
 reports drift from the record's own attestation.
