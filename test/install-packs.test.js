@@ -78,10 +78,270 @@ test('install-packs runs when invoked through a linked install root', async () =
       encoding: 'utf8',
       env: {
         ...process.env, HOME: home, USERPROFILE: home,
-        VSKILLS_PACK_PSTACK: empty, VSKILLS_PACK_ADDYOSMANI: empty, VSKILLS_PACK_MATTPOCOCK: empty,
+        VSKILLS_PACK_PSTACK: empty, VSKILLS_PACK_ADDYOSMANI: empty, VSKILLS_PACK_MATTPOCOCK: empty, VSKILLS_PACK_CALDOAI: empty,
       },
     });
     assert.match(out, /install-packs: 0 linked/);
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('an only-filtered pack links just the named skills', async () => {
+  const tmp = await makeTmpDir('vskills-packs-only-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    const target = path.join(tmp, 'claude');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    await writeSkill(tmp, 'cal/skills/untangle-codebase', { name: 'untangle-codebase', body: 'untangle' });
+    await writeSkill(tmp, 'cal/skills/prune-tests', { name: 'prune-tests', body: 'prune' });
+
+    const packs = [{ id: 'caldoai', dir: path.join(tmp, 'cal'), skills: 'skills', only: ['untangle-codebase'] }];
+    const result = await installPacks({ installRoot, targets: [target], packs });
+    assert.equal(result.owner.get('untangle-codebase'), 'caldoai');
+    assert.equal(result.owner.has('prune-tests'), false, 'prune-tests is outside the only filter');
+    assert.match(await fs.readFile(path.join(target, 'untangle-codebase', 'SKILL.md'), 'utf8'), /untangle/);
+    assert.equal(await fs.lstat(path.join(target, 'prune-tests')).catch(() => null), null);
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('every run records pack provenance in the lockfile and merges across runs', async () => {
+  const tmp = await makeTmpDir('vskills-packs-lock-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+
+    // A real git checkout as the pack source, so rev-parse resolves a head.
+    const packRepo = path.join(tmp, 'packrepo');
+    await writeSkill(tmp, 'packrepo/skills/one', { name: 'one', body: 'one' });
+    execFileSync('git', ['init', '-q', packRepo]);
+    execFileSync('git', ['-C', packRepo, 'add', '.']);
+    execFileSync('git', ['-C', packRepo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
+    const head = execFileSync('git', ['-C', packRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+
+    const first = { id: 'pstack', dir: packRepo, skills: 'skills', repo: 'https://example.com/p.git' };
+    await installPacks({ installRoot, targets: [], packs: [first] });
+
+    const { readLockfile } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const lock = await readLockfile(installRoot);
+    assert.equal(lock.packs.pstack.head, head, 'the resolved HEAD is recorded');
+    assert.equal(lock.packs.pstack.repo, 'https://example.com/p.git');
+    assert.equal(lock.packs.pstack.override, true, 'a dir override is marked');
+    assert.ok(Date.parse(lock.packs.pstack.updated), 'updated is a timestamp');
+
+    // A second run over a different pack merges rather than dropping the first entry.
+    await writeSkill(tmp, 'other/skills/two', { name: 'two', body: 'two' });
+    const second = { id: 'caldoai', dir: path.join(tmp, 'other'), skills: 'skills' };
+    await installPacks({ installRoot, targets: [], packs: [second] });
+    const merged = await readLockfile(installRoot);
+    assert.equal(merged.packs.pstack.head, head, 'the earlier pack survives a later run');
+    assert.equal(merged.packs.caldoai.head, null, 'a non-git override records a null head');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('packStatus compares the lockfile against upstream without network when injected', async () => {
+  const tmp = await makeTmpDir('vskills-packs-status-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(
+      path.join(installRoot, '.vskills-packs.lock.json'),
+      JSON.stringify({
+        version: 1,
+        packs: {
+          pstack: { repo: 'https://example.com/p.git', head: 'aaa', updated: '2026-01-01T00:00:00Z' },
+          addyosmani: { repo: 'https://example.com/a.git', head: 'bbb', updated: '2026-01-01T00:00:00Z' },
+          mattpocock: { repo: 'https://example.com/m.git', head: null, updated: '2026-01-01T00:00:00Z' },
+        },
+      }),
+    );
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const upstreams = { 'https://example.com/p.git': 'aaa', 'https://example.com/a.git': 'ccc' };
+    const rows = await packStatus({
+      installRoot,
+      packs: [
+        { id: 'pstack', repo: 'https://example.com/p.git' },
+        { id: 'addyosmani', repo: 'https://example.com/a.git' },
+        { id: 'mattpocock', repo: 'https://example.com/m.git' },
+        { id: 'caldoai', repo: 'https://example.com/c.git' },
+      ],
+      remote: async (repo) => upstreams[repo] ?? null,
+    });
+    const byId = Object.fromEntries(rows.map((row) => [row.id, row.state]));
+    assert.equal(byId.pstack, 'current');
+    assert.equal(byId.addyosmani, 'differs');
+    assert.equal(byId.mattpocock, 'unresolved', 'a null installed head is unresolved, never current');
+    assert.equal(byId.caldoai, 'never-installed');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('packStatus treats an unreadable upstream as unknown, not current', async () => {
+  const tmp = await makeTmpDir('vskills-packs-offline-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(
+      path.join(installRoot, '.vskills-packs.lock.json'),
+      JSON.stringify({ version: 1, packs: { pstack: { repo: 'https://example.com/p.git', head: 'aaa', updated: '2026-01-01T00:00:00Z' } } }),
+    );
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const rows = await packStatus({ installRoot, packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }], remote: async () => null });
+    assert.equal(rows[0].state, 'upstream-unknown');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a present but unreadable live checkout is unresolved, never rescued by the lockfile', async () => {
+  const tmp = await makeTmpDir('vskills-packs-rescue-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    const live = path.join(tmp, 'not-a-repo');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.mkdir(live, { recursive: true });
+    await fs.writeFile(
+      path.join(installRoot, '.vskills-packs.lock.json'),
+      JSON.stringify({ version: 1, packs: { pstack: { repo: 'https://example.com/p.git', head: 'aaa', updated: '2026-01-01T00:00:00Z' } } }),
+    );
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const rows = await packStatus({
+      installRoot,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+      packsDir: tmp,
+      remote: async () => 'aaa',
+    });
+    // tmp/pstack does not exist, so the lockfile is the evidence: current.
+    assert.equal(rows[0].state, 'current');
+    process.env.VSKILLS_PACK_PSTACK = live;
+    try {
+      const rescued = await packStatus({
+        installRoot,
+        packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+        remote: async () => 'aaa',
+      });
+      assert.equal(rescued[0].state, 'unresolved', 'an unreadable live checkout must not inherit the lockfile head');
+    } finally {
+      delete process.env.VSKILLS_PACK_PSTACK;
+    }
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a failed first install writes no lockfile entry, so status stays never-installed', async () => {
+  const tmp = await makeTmpDir('vskills-packs-failed-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    // A pack whose source directory does not exist at all: the clone target
+    // that never materialised.
+    const missing = { id: 'pstack', dir: path.join(tmp, 'missing'), skills: 'skills' };
+    await installPacks({ installRoot, targets: [], packs: [missing] });
+    const { readLockfile, packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const lock = await readLockfile(installRoot);
+    assert.equal(lock.packs.pstack, undefined, 'no entry for a source that does not exist');
+    const rows = await packStatus({ installRoot, packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }], remote: async () => 'aaa' });
+    assert.equal(rows[0].state, 'never-installed');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a checkout from a different upstream is repo-mismatch, not current', async () => {
+  const tmp = await makeTmpDir('vskills-packs-mismatch-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    const packRepo = path.join(tmp, 'pstack');
+    await writeSkill(tmp, 'pstack/skills/one', { name: 'one', body: 'one' });
+    execFileSync('git', ['init', '-q', packRepo]);
+    execFileSync('git', ['-C', packRepo, 'add', '.']);
+    execFileSync('git', ['-C', packRepo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
+    execFileSync('git', ['-C', packRepo, 'remote', 'add', 'origin', 'https://example.com/UNRELATED.git']);
+    const head = execFileSync('git', ['-C', packRepo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const { packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const rows = await packStatus({
+      installRoot,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }],
+      packsDir: tmp,
+      remote: async () => head,
+    });
+    assert.equal(rows[0].state, 'repo-mismatch', 'even SHA equality must not launder the wrong upstream');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a failed clone into a pre-existing empty target writes no lockfile entry', async () => {
+  const tmp = await makeTmpDir('vskills-packs-debris-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    const packsDir = path.join(tmp, 'packs');
+    await fs.mkdir(path.join(packsDir, 'pstack'), { recursive: true }); // debris: empty target
+    await installPacks({
+      installRoot,
+      targets: [],
+      packsDir,
+      packs: [{ id: 'pstack', repo: 'https://127.0.0.1:1/x.git', skills: 'skills' }],
+    });
+    const { readLockfile, packStatus } = await import(
+      pathToFileURL(skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs')).href
+    );
+    const lock = await readLockfile(installRoot);
+    assert.equal(lock.packs.pstack, undefined, 'debris is not provenance');
+    const rows = await packStatus({ installRoot, packs: [{ id: 'pstack', repo: 'https://example.com/p.git' }], packsDir, remote: async () => 'aaa' });
+    assert.ok(rows[0].state === 'never-installed' || rows[0].state === 'unresolved', `got ${rows[0].state}`);
+    assert.notEqual(rows[0].state, 'current');
+  } finally {
+    await cleanup(tmp);
+  }
+});
+
+test('a checkout whose origin was renamed away is not pulled', async () => {
+  const tmp = await makeTmpDir('vskills-packs-renamed-');
+  try {
+    const installRoot = path.join(tmp, 'agents');
+    await fs.mkdir(installRoot, { recursive: true });
+    await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), JSON.stringify({ skills: {} }));
+    const packsDir = path.join(tmp, 'packs');
+    const packRepo = path.join(packsDir, 'pstack');
+    await writeSkill(tmp, 'seed/skills/one', { name: 'one', body: 'one' });
+    execFileSync('git', ['init', '-q', packRepo]);
+    execFileSync('git', ['-C', packRepo, 'add', '.']);
+    execFileSync('git', ['-C', packRepo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init', '--allow-empty']);
+    execFileSync('git', ['-C', packRepo, 'remote', 'add', 'upstream', 'https://example.com/WRONG.git']);
+    // No 'origin' remote at all: a bare pull would follow the branch's tracking
+    // remote; the installer must refuse instead.
+    const { log } = await installPacks({
+      installRoot,
+      targets: [],
+      packsDir,
+      packs: [{ id: 'pstack', repo: 'https://example.com/p.git', skills: 'skills' }],
+    });
+    assert.ok((log ?? []).some((line) => line.includes('left untouched')), `expected refusal, log: ${JSON.stringify(log)}`);
   } finally {
     await cleanup(tmp);
   }

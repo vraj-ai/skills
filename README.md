@@ -43,7 +43,7 @@ npx @vskills/cli init
 ```
 
 **2. Set up.** In your agent, run `/setup-vskills`. It installs the
-pstack, Addy Osmani, and Matt Pocock skill packs, routes models with
+pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, routes models with
 `/setup-pstack`, and offers to give your project a first design, a
 verification skill, and an `AGENTS.md`. Restart the harness afterwards.
 
@@ -255,19 +255,22 @@ node scripts/run-evals.mjs         # tier 2: does the right skill trigger?
 
 ## Skills from elsewhere
 
-`/setup-vskills` installs three packs from their upstream repos with
+`/setup-vskills` installs four packs from their upstream repos with
 `scripts/install-packs.mjs`. It clones each one into `~/.agents/packs/<pack>`
-and pulls them on later runs:
+and pulls them on later runs, recording every pack's resolved HEAD in
+`~/.agents/skills/.vskills-packs.lock.json` — `--status` compares that record
+against upstream:
 
 | Pack | What `/ship` uses it for | Source |
 |---|---|---|
 | pstack | `/recall`, `/how`, `/why`, `/teach`, `/architect`, `/interrogate`, `/poteto-mode`, `/ketchup`, verification skills, `/setup-pstack` | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) |
 | Addy Osmani | Lifecycle skills: spec, TDD, security, performance, and more | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) |
 | Matt Pocock | Engineering and productivity skills | [mattpocock/skills](https://github.com/mattpocock/skills) |
+| caldoai | `/untangle-codebase` only, for ship's untangle gate | [caldoai/skills](https://github.com/caldoai/skills) |
 
 When two skills share a name, the vskills catalogue wins, then pstack, then
-Addy Osmani, then Matt Pocock. The losing skill is skipped and reported, so
-pstack's `/teach` and `/tdd` stay pstack's. Anything already at a pack skill's
+Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and
+reported, so pstack's `/teach` and `/tdd` stay pstack's. Anything already at a pack skill's
 path is left alone and reported; `--force` replaces it, backing up a real
 directory first. In Claude Code you can use the pstack plugin instead
 (`/plugin install pstack@cursor-plugins`), but not both.
@@ -367,7 +370,7 @@ If npm 12 blocks a GitHub spec with `EALLOWGIT` or `EALLOWREMOTE`, use
 
 ### Keeping it current
 
-- `/setup-vskills` updates the catalogue and all three packs in one go.
+- `/setup-vskills` updates the catalogue and all four packs in one go.
 - `npx @vskills/cli list` shows what is installed and what has drifted.
 - `npx @vskills/cli update` refreshes the catalogue and skips anything you edited.
 - `npx @vskills/cli update <skill> --force` overwrites an edited skill, backing
