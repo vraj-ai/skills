@@ -42,6 +42,13 @@ zero-dependency installer.
 npx @vskills/cli init
 ```
 
+For the full workflow install the CLI globally, so `vskills record` and the
+checkpoint hooks can resolve it in every shell:
+
+```
+npm install -g @vskills/cli
+```
+
 **2. Set up.** In your agent, run `/setup-vskills`. It installs the
 pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, routes models with
 `/setup-pstack`, and offers to give your project a first design, a
@@ -101,7 +108,7 @@ action, the context and design the session learned (with `file:line` anchors,
 rejected alternatives, and your grill answers), and a Work table with each
 issue's branch, PR, head SHA, and verification state. A record is meant to be
 at most one phase stale, so a usage limit costs you minutes, not the
-afternoon. `node ~/.agents/skills/ship-record/scripts/ship-record.mjs [slug]` checks a
+afternoon. `vskills record [slug]` checks a
 record's fields and whether its branch still points at the recorded head;
 ship, snapshot, land, and resume-work run it after every write and before
 every resume.

@@ -13,8 +13,8 @@ because a hook cannot know them.
 ## Running it
 
 ```sh
-node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe            # the one open record for this branch and worktree
-node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe <slug>     # a named record
+vskills record observe            # the one open record for this branch and worktree
+vskills record observe <slug>     # a named record
 ```
 
 Without a slug it takes the single open record whose `Updated` line names the
@@ -34,10 +34,10 @@ before context compaction:
 {
   "hooks": {
     "Stop": [
-      { "hooks": [ { "type": "command", "command": "node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe" } ] }
+      { "hooks": [ { "type": "command", "command": "vskills record observe" } ] }
     ],
     "PreCompact": [
-      { "hooks": [ { "type": "command", "command": "node ~/.agents/skills/ship-record/scripts/ship-record.mjs observe" } ] }
+      { "hooks": [ { "type": "command", "command": "vskills record observe" } ] }
     ]
   }
 }
@@ -46,6 +46,14 @@ before context compaction:
 Merge those entries into hooks you already have rather than replacing the file.
 The command exits 0 in every failure mode, so a hook that fires outside a
 repository is harmless.
+
+`vskills record` must resolve in the host's shell: install the CLI globally
+(`npm install -g @vskills/cli`) and remember GUI-launched hosts often read a
+sparser PATH than your terminal. If `vskills` is not reliably on PATH, write
+the node form instead, with the install root in full —
+`node <install-root>/ship-record/scripts/ship-record.mjs observe` — which has
+no PATH dependency beyond `node` itself. A hook that cannot resolve its
+command checkpoints nothing.
 
 Hosts without a verified hook event are not worse off than before: the skill
 text asks the agent to run `observe` at each phase boundary, and `check` still
