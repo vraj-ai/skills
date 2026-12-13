@@ -31,7 +31,7 @@ Grill answers, as the decisions the user made.
 ## Verdicts
 | PR | By | At | Base | Patch-id |
 
-The four header fields and each Verdicts row are tool-managed: `attest` writes `Updated`, and `verdict add` writes one row per PR. Prose anywhere in the record, including under Verdicts, belongs to the agent and is preserved. Raise `Peak` with `Size` when the work turns out larger.
+The tool maintains Updated, Peak and each Verdicts row. `checkpoint` writes `Updated`, and `verdict add` writes one row per PR. Prose anywhere in the record, including under Verdicts, belongs to the agent and is preserved. Raise Size when the work turns out larger. Checkpoint keeps the highest Peak.
 
 ## Open
 Unresolved decisions, blockers, and assumptions a fresh agent could get wrong.
@@ -44,6 +44,5 @@ Unresolved decisions, blockers, and assumptions a fresh agent could get wrong.
 - **Link, don't copy.** Issue URLs, PR URLs, the architect rationale, verification evidence paths.
 - **Size only rises.** `Peak` records the largest size the work has needed. Lowering `Size` below `Peak` is a check failure, because the phases already spent were required.
 - **Update at every phase boundary.** A usage limit can end the session without warning. The record should be at most one phase stale.
-- **Attest after every write.** `vskills record attest <slug>` writes `Updated` from live git, so no hand-typed SHA can drift; `check <slug> --require head` exits 3 when the record is stale.
-- **Check it after every write.** `vskills record <slug>` exits 1 on a missing field or an unknown phase or size, and reports whether the recorded branch still points at the recorded head. Fix what it reports before moving on.
+- **Checkpoint after changes.** Start with `- Updated: pending`. Run `vskills record checkpoint <slug>` from the owning checkout. It attests the header, captures live Git state and checks the record. Require exit 0. Reconcile any drift before updating an existing record. Set done only after the last open checkpoint.
 - Never put a secret in it.

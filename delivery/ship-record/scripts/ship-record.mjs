@@ -5,8 +5,9 @@
 //
 //   node ship-record.mjs                    # every open record (any phase but done)
 //   node ship-record.mjs <slug>             # one record, whatever its phase
-//   node ship-record.mjs verdict add <slug> --pr N --by <kind:id> --at <rev> [--base <rev>]
-//   node ship-record.mjs verdict check <slug> --pr N
+//   node ship-record.mjs verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>
+//   node ship-record.mjs verdict check <slug> --pr N --base <live-base> --head <live-head>
+//   node ship-record.mjs checkpoint <slug>
 //   node ship-record.mjs attest <slug>
 //   node ship-record.mjs check <slug> [--require head]
 //   node ship-record.mjs observe [slug]   # hook-safe mechanical position
@@ -20,9 +21,8 @@
 // repository; exit 3 when a required verdict is unknown or stale. A moved head
 // is reported, not fatal, so a listing can show every record.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { VerdictError, formatReviewer, judge, parseReviewer, patchId } from './lib/verdict.mjs';
 import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
 
@@ -79,7 +79,7 @@ function parseRecord(text) {
 
 function headState({ branch, head }) {
   if (!branch) return 'unknown';
-  const now = git(['rev-parse', '--verify', '--quiet', `${branch}^{commit}`]);
+  const now = git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`]);
   if (!now) return `branch ${branch} missing`;
   return now.startsWith(head) ? 'current' : `moved to ${now.slice(0, 12)}`;
 }
@@ -157,7 +157,7 @@ function attestCommand(argv) {
   const { slug } = recordPath(dir, rawSlug);
   if (!slug) throw new VerdictError('a record name is required for attest', 2);
   const { file, text } = readRecord(dir, slug);
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = git(['branch', '--show-current']);
   if (!branch || branch === 'HEAD') {
     throw new VerdictError('attest needs a checked-out branch, not a detached HEAD', 2);
   }
@@ -166,6 +166,9 @@ function attestCommand(argv) {
   if (!head || !worktree) throw new VerdictError('could not read the current commit', 2);
 
   const previous = parseRecord(text).record;
+  if (previous.branch && previous.branch !== branch) {
+    throw new VerdictError(`record belongs to ${previous.branch}, checked out ${branch}. Reconcile before attesting.`);
+  }
   if (previous.phase === 'done') {
     throw new VerdictError(`${slug} is done; a finished record needs no attestation`, 1);
   }
@@ -186,7 +189,10 @@ function attestCommand(argv) {
   } else if (peakIndex !== -1 && peak !== recordedPeak) {
     lines[peakIndex] = `- Peak: ${peak}`;
   }
-  writeAtomic(file, `${lines.join('\n').replace(/\s*$/, '')}\n`);
+  const attested = `${lines.join('\n').replace(/\s*$/, '')}\n`;
+  const { problems } = parseRecord(attested);
+  if (problems.length) throw new VerdictError(problems.join('; '), 1);
+  writeAtomic(file, attested);
   console.log(`${slug}  phase=${previous.phase}  size=${previous.size}  head: ${headState({ branch, head })}`);
   console.log(`  updated: ${updated}`);
   return 0;
@@ -213,8 +219,8 @@ function checkCommand(argv) {
   }
   for (const problem of problems) console.log(`  problem: ${problem}`);
   if (problems.length) return 1;
-  if (requirement === 'head' && state !== 'current') {
-    console.log(`  unmet: this step needs a record attested at the current head (${state})`);
+  if (requirement === 'head' && (state !== 'current' || git(['branch', '--show-current']) !== record.branch)) {
+    console.log(`  unmet: this step needs a record attested on the checked-out branch ${record.branch} at its current head (${state})`);
     return 3;
   }
   return 0;
@@ -224,12 +230,17 @@ function checkCommand(argv) {
 // time, including during a session that never reaches a phase boundary, so it
 // writes its own file and never the model-authored record.
 function position() {
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = git(['branch', '--show-current']);
   const head = git(['rev-parse', '--verify', 'HEAD^{commit}']);
   const worktree = git(['rev-parse', '--show-toplevel']);
-  const status = git(['status', '--porcelain=v1', '--untracked-files=normal']) ?? '';
-  const changed = status.split('\n').filter((line) => /^[ MARC][MDARC]/.test(line)).map((line) => line.slice(3));
-  const untracked = status.split('\n').filter((line) => line.startsWith('?? ')).map((line) => line.slice(3));
+  // Preserve the leading space on an unstaged change and literal path characters.
+  const status = execFileSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const changed = [];
+  const untracked = [];
+  for (const entry of status.split('\0')) {
+    if (entry) (entry.startsWith('?? ') ? untracked : changed).push(entry.slice(3));
+  }
   const upstreamRef = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   let upstream = null;
   if (upstreamRef) {
@@ -285,7 +296,7 @@ function observeCommand(argv) {
     const matches = open.filter((name) => {
       const text = readFileSync(path.join(dir, name), 'utf8');
       const record = parseRecord(text).record;
-      return record.branch === here.branch && samePath(record.worktree, here.worktree);
+      return record.phase !== 'done' && record.branch === here.branch && samePath(record.worktree, here.worktree);
     });
     if (matches.length !== 1) return 0;
     slug = matches[0].replace(/\.md$/, '');
@@ -323,7 +334,7 @@ function verdictCommand(argv) {
 
   if (action === 'check') {
     const verdict = findVerdict(text, pr);
-    const result = judge(process.cwd(), verdict);
+    const result = judge(process.cwd(), verdict, requireOption(options, 'base'), requireOption(options, 'head'));
     if (result.state !== 'current') {
       console.log(`${slug}  pr=#${pr}  verdict=${result.state}  ${result.detail ?? ''}`.trim());
       return 3;
@@ -385,12 +396,12 @@ function handoffDocument(slug, text, here) {
 function handoffCommand(argv) {
   const [action, rawSlug] = argv;
   const dir = recordDir();
-  const { slug } = recordPath(dir, rawSlug);
+  const { slug, file } = recordPath(dir, rawSlug);
   if (!slug) throw new VerdictError('a record name is required for handoff', 2);
-  const { file, text } = readRecord(dir, slug);
   const options = parseOptions(argv.slice(2));
 
   if (action === 'export') {
+    const { text } = readRecord(dir, slug);
     const here = position();
     const document = handoffDocument(slug, text, here);
     const secrets = scanForSecrets(document);
@@ -400,7 +411,9 @@ function handoffCommand(argv) {
     if (options.out) {
       const target = path.resolve(options.out);
       const worktree = git(['rev-parse', '--show-toplevel']);
-      if (worktree && samePath(path.dirname(target), worktree)) {
+      if (!worktree) throw new VerdictError('could not locate the checkout for export', 4);
+      const relative = path.relative(realpathSync(worktree), realpathSync(path.dirname(target)));
+      if (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..') {
         throw new VerdictError('refusing to write the handoff inside the repository; it would be committable', 4);
       }
       writeAtomic(target, document);
@@ -414,22 +427,29 @@ function handoffCommand(argv) {
   if (action === 'import') {
     const from = requireOption(options, 'from');
     const bundle = readFileSync(path.resolve(from), 'utf8');
-    const match = bundle.match(/```markdown\r?\n([\s\S]*?)\r?\n```/);
+    const match = bundle.match(/^```markdown\r?\n([\s\S]*)\r?\n```\s*$/m);
     if (!match) throw new VerdictError('the handoff has no fenced record block', 1);
     const imported = match[1];
     const { problems } = parseRecord(imported);
     if (problems.length > 0) {
       throw new VerdictError(`the handoff record is invalid: ${problems.join('; ')}`, 1);
     }
-    if (imported.trim() === text.trim()) {
+    let text;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    if (imported.trim() === text?.trim()) {
       console.log(`${slug}  handoff=unchanged`);
       return 0;
     }
-    const backup = `${file}.bak-${Date.now()}`;
-    writeAtomic(backup, text);
+    mkdirSync(dir, { recursive: true });
+    const backup = text === undefined ? null : `${file}.bak-${Date.now()}`;
+    if (backup) writeAtomic(backup, text);
     writeAtomic(file, `${imported.replace(/\s*$/, '')}\n`);
-    console.log(`${slug}  handoff=imported  previous=${backup}`);
-    console.log('  next: run `attest` and `check --require head`; imported claims are unproven until the repository agrees');
+    console.log(`${slug}  handoff=imported  previous=${backup ?? 'none'}`);
+    console.log('  next: compare the imported branch, head and dirty paths with this checkout before attesting');
     return 0;
   }
 
@@ -477,6 +497,15 @@ function main(argv) {
   if (argv[0] === 'handoff') {
     return handoffCommand(argv.slice(1));
   }
+  if (argv[0] === 'checkpoint') {
+    const [, slug] = argv;
+    if (!slug || slug.startsWith('--') || argv.length !== 2) {
+      throw new VerdictError('usage: checkpoint <slug>', 2);
+    }
+    attestCommand([slug]);
+    observeCommand([slug]);
+    return checkCommand([slug, '--require', 'head']);
+  }
   if (argv[0] === 'observe') {
     try {
       return observeCommand(argv.slice(1));
@@ -493,7 +522,9 @@ function main(argv) {
     return checkCommand(argv.slice(1));
   }
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('ship-record <slug> | ship-record | ship-record verdict add|check <slug> --pr N ...');
+    console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head]');
+    console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
+    console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
     return 0;
   }
   return listingCommand(argv[0]);

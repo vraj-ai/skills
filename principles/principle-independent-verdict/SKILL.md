@@ -1,6 +1,6 @@
 ---
 name: principle-independent-verdict
-version: 2.0.0
+version: 2.1.1
 description: Only a verdict from a context that did not write the code counts — an author checks what it meant to build, not what it built, and an author-verified claim on its own diff is not enough. Apply before trusting any review, CI-green diff, self-certification, or self-verified work on a nontrivial change, including verdicts carried across rebases where the patch may have drifted.
 recommended: false
 ---
@@ -28,17 +28,7 @@ A verdict covers the code the verifier saw. A rebase, retarget, or new push
 moves the head to a new SHA without failing any check. Before trusting a
 verdict made at an older SHA:
 
-1. Compare the patch-id of the whole diff under review —
-   `git diff <base>...<sha> | git patch-id` — at the verdict SHA and the
-   current head. The head commit's patch-id misses an earlier commit drifting
-   under an unchanged tip patch.
-2. Same patch-id — the verdict stands.
-3. Anything else: a new commit, a rebase, a retarget, a changed test, a
-   changed document, a changed lint config. The old verdict never saw this
-   code, so re-verify. There is no path-class exception: a file that looks
-   like documentation is executable behaviour wherever an agent reads it,
-   and a test or lint change moves the gate the verdict relied on.
-4. An unresolvable revision, an empty diff, or a failed patch-id
-   computation is unverified. It is never treated as a match.
-
-Reviews and checks apply to the examined head SHA. Recheck after every push.
+1. Confirm the independent reviewer and the original approval, including the reviewed base and head. A recorded name alone cannot establish independence.
+2. Use `vskills record verdict check <slug> --pr <n> --base <live-base> --head <live-head>` with both current forge revisions. The checker compares changed paths, modes and full object IDs across the whole PR, including binary and whitespace changes. A squash may move the base while leaving the child's patch intact.
+3. Require exit 0 and `verdict=current`. Legacy IDs, missing evidence, empty diffs, failed comparisons or any changed patch require fresh review, including changes to documentation, tests and lint configuration.
+4. Recheck the live head and required checks after a push, wait or retarget.

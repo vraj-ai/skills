@@ -9,9 +9,9 @@
 // diff that is empty, a missing patch-id, or a git failure all mean "not
 // verified", never "assume it is fine".
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const SHA = /^[0-9a-f]{7,40}$/;
-const PATCH_ID = /^[0-9a-f]{40}$/;
 
 export class VerdictError extends Error {
   constructor(message, code = 3) {
@@ -21,13 +21,11 @@ export class VerdictError extends Error {
   }
 }
 
-function git(cwd, args, { input } = {}) {
+function git(cwd, args) {
   try {
     return execFileSync('git', args, {
       cwd,
-      input,
-      encoding: 'utf8',
-      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {
@@ -42,7 +40,7 @@ export function resolveCommit(cwd, revision) {
   }
   let sha;
   try {
-    sha = execFileSync('git', ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`], {
+    sha = execFileSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`], {
       cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
@@ -52,9 +50,9 @@ export function resolveCommit(cwd, revision) {
   return sha;
 }
 
-// The patch-id of the full diff from the merge base of base and head to head.
-// Flags are pinned so two machines with different git config compute the same
-// id: no colour, no external diff, no textconv, and --stable for file order.
+// Raw records include modes, full before/after object IDs and NUL-delimited
+// paths. This preserves whitespace and binary changes without materializing
+// patch payloads. A rebase changing another part of a touched file needs review.
 export function patchId(cwd, base, head) {
   const baseSha = resolveCommit(cwd, base);
   const headSha = resolveCommit(cwd, head);
@@ -62,18 +60,15 @@ export function patchId(cwd, base, head) {
     throw new VerdictError(`"${base}" and "${head}" are the same commit, so there is no diff to verify`);
   }
   const diff = git(cwd, [
-    '-c', 'core.pager=cat',
-    'diff', '--no-color', '--no-ext-diff', '--no-textconv', `${baseSha}...${headSha}`,
+    // Cancel diff.orderFile so another clone emits the same record order.
+    'diff', '-O/dev/null', '--raw', '-z', '--no-color', '--no-abbrev', '--no-renames', '--no-relative',
+    '--no-ext-diff', '--ignore-submodules=none', `${baseSha}...${headSha}`, '--',
   ]);
-  if (diff.trim().length === 0) {
+  if (diff.length === 0) {
     throw new VerdictError(`the diff ${base}...${head} is empty, so there is nothing to verify`);
   }
-  const output = git(cwd, ['patch-id', '--stable'], { input: diff }).trim();
-  const id = output.split(/\s+/)[0];
-  if (!PATCH_ID.test(id) || /^0+$/.test(id)) {
-    throw new VerdictError(`git patch-id did not return a usable id for ${base}...${head}`);
-  }
-  return { base: baseSha, head: headSha, patchId: id };
+  const id = createHash('sha256').update(diff).digest('hex');
+  return { base: baseSha, head: headSha, patchId: `v3:${id}` };
 }
 
 // A reviewer is a separate context. "self", an empty id, or the author marker
@@ -97,14 +92,15 @@ export function formatReviewer(reviewer) {
 }
 
 // A stored verdict is current when its patch-id equals the patch-id of the
-// current head against the same base. No file-category exception exists.
-export function judge(cwd, verdict) {
+// live PR head against its live base, even after a stack retarget. No file-category exception exists.
+export function judge(cwd, verdict, base, head) {
   if (!verdict || !verdict.patchId || !verdict.base || !verdict.at) {
     return { state: 'unknown', detail: 'the record has no verdict for this PR' };
   }
   let current;
   try {
-    current = patchId(cwd, verdict.base, 'HEAD');
+    parseReviewer(verdict.by);
+    current = patchId(cwd, base, head);
   } catch (error) {
     return { state: 'unverified', detail: error.message };
   }

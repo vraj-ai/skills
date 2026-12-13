@@ -60,3 +60,5 @@ the run ("opened a PR", "ran the verification command before editing"), not
 vibes ("was thorough"). Pressure cases — time pressure, sunk cost, authority
 pressure — are how discipline skills get verified; a skill that only holds when
 nothing argues against it is prose, not a gate.
+
+For matched delivery runs with real Git fixtures and a simulated forge, use the [workflow trial](workflow/README.md).

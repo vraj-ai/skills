@@ -1,6 +1,6 @@
 ---
 name: setup-vskills
-version: 2.2.0
+version: 2.2.1
 description: Set up or update vskills on this machine and in a project. Installs and updates the vskills catalogue plus the pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, runs setup-pstack, then sets the project up with a first design, a verification skill, and an AGENTS.md, explaining each step to the user as it goes. Re-running it is the update.
 recommended: true
 ---
@@ -28,7 +28,7 @@ From a clone of this repo, `node bin/vskills.js init` does the same with no npm.
 node <install-root>/setup-vskills/scripts/install-packs.mjs
 ```
 
-It clones each pack into `~/.agents/packs/<pack>` (pulls on later runs) and links every skill into the install root and each agent target. Priority settles name collisions: the vskills catalogue, then pstack, then Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and reported, so pstack's `/teach` and `/tdd` stay pstack's. caldoai is filtered to `untangle-codebase` alone, the skill ship's untangle gate invokes. `VSKILLS_PACK_<ID>=<dir>` uses an existing checkout as it is and never pulls it.
+It clones each pack into `~/.agents/packs/<pack>` (pulls on later runs) and links every skill into the install root and each agent target. Priority settles name collisions: the vskills catalogue, then pstack, then Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and reported, so pstack's `/teach` and `/tdd` stay pstack's. caldoai is filtered to `untangle-codebase` alone, which ship uses when structure blocks a safe fix or test. `VSKILLS_PACK_<ID>=<dir>` uses an existing checkout as it is and never pulls it.
 
 Every run records what was installed — each pack's repo, resolved HEAD, and install time — in `<install-root>/.vskills-packs.lock.json`. `node <install-root>/setup-vskills/scripts/install-packs.mjs --status` compares that record against upstream HEADs and says which packs moved. Show the user the status when they ask whether their packs are current; an override checkout (`VSKILLS_PACK_<ID>`) is never pulled, so say when one is pinned behind.
 

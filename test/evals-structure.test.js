@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { validateSkills } from '../scripts/validate-skills.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +15,21 @@ test('every skill passes structural validation', async () => {
   const { violations, skillCount } = await validateSkills(repo);
   assert.ok(skillCount >= 25, `expected the kept skill set, found ${skillCount}`);
   assert.deepEqual(violations, [], violations.map((v) => `${v.file}: ${v.detail}`).join('\n'));
+});
+
+test('descriptions containing YAML mapping separators must be quoted', async (t) => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-yaml-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const dir = path.join(tmp, 'standalone', 'sample');
+  await mkdir(dir, { recursive: true });
+  const description = 'Save the current task: preserve enough evidence to resume later.';
+  for (const quote of ['', '"', "'"]) {
+    await writeFile(path.join(dir, 'SKILL.md'), [
+      '---', 'name: sample', 'version: 1.0.0', 'description: ' + quote + description + quote, '---',
+    ].join('\n'));
+    const { violations } = await validateSkills(tmp);
+    assert.equal(violations.filter(v => v.rule === 'description').length, quote ? 0 : 1);
+  }
 });
 
 // Regression: the retired-name gate must catch both slash invocations in

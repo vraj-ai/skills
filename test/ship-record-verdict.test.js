@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +57,7 @@ test('a verdict is current only while the reviewed patch is unchanged', async ()
     assert.equal(added.code, 0, added.stderr);
     assert.match(added.stdout, /verdict=recorded/);
 
-    const current = await run(repo, 'verdict', 'check', 'job', '--pr', '7');
+    const current = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--base', 'main', '--head', 'HEAD');
     assert.equal(current.code, 0, current.stdout + current.stderr);
 
     // A documentation-only change still changes the patch and needs a fresh
@@ -64,9 +65,28 @@ test('a verdict is current only while the reviewed patch is unchanged', async ()
     await fs.writeFile(path.join(repo, 'NOTES.md'), 'explain the flag\n');
     git('add', '.');
     git('commit', '-qm', 'docs');
-    const stale = await run(repo, 'verdict', 'check', 'job', '--pr', '7');
+    const stale = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--base', 'main', '--head', 'HEAD');
     assert.equal(stale.code, 3, stale.stdout);
     assert.match(stale.stdout, /verdict=stale/);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('a different diff.orderFile in the receiving clone preserves a verdict', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    await fs.writeFile(path.join(repo, 'z.txt'), 'second file');
+    git('add', 'z.txt');
+    git('commit', '-qm', 'second path');
+    const add = await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'agent:reviewer', '--at', 'feat', '--base', 'main');
+    assert.equal(add.code, 0, add.stderr);
+    const order = path.join(repo, '.git', 'order');
+    await fs.writeFile(order, 'z.txt\n');
+    git('config', 'diff.orderFile', order);
+    assert.equal(git('diff', '--name-only', 'main...feat'), 'z.txt\napp.js');
+    const check = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'feat', '--base', 'main');
+    assert.equal(check.code, 0, check.stdout + check.stderr);
   } finally {
     await cleanup(repo);
   }
@@ -78,7 +98,7 @@ test('a commit made only after the review is stale, and a missing revision is un
     const reviewed = git('rev-parse', 'HEAD');
     await run(repo, 'verdict', 'add', 'job', '--pr', '9', '--by', 'human:vraj', '--at', reviewed, '--base', 'main');
 
-    const absent = await run(repo, 'verdict', 'check', 'job', '--pr', '99');
+    const absent = await run(repo, 'verdict', 'check', 'job', '--pr', '99', '--base', 'main', '--head', 'HEAD');
     assert.equal(absent.code, 3);
     assert.match(absent.stdout, /verdict=unknown/);
 
@@ -128,6 +148,114 @@ I re-read the parser by hand before asking for review.
     text = await fs.readFile(file, 'utf8');
     assert.match(text, /hand before asking for review/);
     assert.equal((text.match(/^\| 7 \|/gm) ?? []).length, 1);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('a changed string is stale even with the reviewed head checked out', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const set = async value => {
+      await fs.writeFile(path.join(repo, 'app.js'), 'export const label = "' + value + '";\n');
+      git('commit', '-qam', value);
+    };
+    await set('a b');
+    const reviewed = git('rev-parse', 'HEAD');
+    await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', reviewed, '--base', 'main');
+    await set('ab');
+    git('switch', '-q', '--detach', reviewed);
+    const check = (...args) => run(repo, 'verdict', 'check', 'job', '--pr', '7', ...args);
+    assert.equal((await check('--head', 'feat', '--base', 'main')).code, 3);
+    assert.notEqual((await check()).code, 0);
+    assert.notEqual((await check('--head', 'feat')).code, 0);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('a child review survives a squash onto the new live base, legacy ids require review', async () => {
+  const { repo, git, dir } = await makeRepo();
+  try {
+    git('switch', '-qc', 'child');
+    await fs.writeFile(path.join(repo, 'child'), 'payload\n');
+    git('add', 'child');
+    git('commit', '-qm', 'child');
+    await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', 'child', '--base', 'feat');
+    const oldParent = git('rev-parse', 'feat');
+    const reviewedChild = git('rev-parse', 'child');
+    const check = (base = 'main') => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'child', '--base', base);
+    assert.equal((await check(oldParent)).code, 0);
+    git('switch', '-q', 'main');
+    git('merge', '--squash', '-q', 'feat');
+    git('commit', '-qm', 'squashed');
+    // A forge may retarget before replay. The old pair permits replay only.
+    assert.equal((await check()).code, 3);
+    assert.equal(git('rev-parse', 'child'), reviewedChild);
+    assert.equal((await check(oldParent)).code, 0);
+    git('rebase', '-q', '--onto', 'main', oldParent, 'child');
+    git('switch', '-q', 'main');
+    assert.equal((await check()).code, 0);
+    const file = path.join(dir, 'job.md');
+    await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('v3:', 'v2:'));
+    assert.equal((await check()).code, 3);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('three squash layers use the original middle tip to replay the top', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const layers = [];
+    for (const [branch, pr] of [['middle', '7'], ['top', '8']]) {
+      const base = git('rev-parse', 'HEAD');
+      git('switch', '-qc', branch);
+      await fs.writeFile(path.join(repo, branch), branch);
+      git('add', branch);
+      git('commit', '-qm', branch);
+      const head = git('rev-parse', branch);
+      const add = await run(repo, 'verdict', 'add', 'job', '--pr', pr, '--by', 'human:Lee', '--at', head, '--base', base);
+      assert.equal(add.code, 0, add.stderr);
+      const check = against => run(repo, 'verdict', 'check', 'job', '--pr', pr, '--head', branch, '--base', against);
+      assert.equal((await check(base)).code, 0);
+      layers.push({ branch, base, head, check });
+    }
+    let parent = 'feat';
+    for (const { branch, base, head, check } of layers) {
+      if (branch === 'top') assert.equal((await check(parent)).code, 3);
+      git('switch', '-q', 'main');
+      git('merge', '--squash', '-q', parent);
+      git('commit', '-qm', 'squashed ' + parent);
+      assert.equal((await check('main')).code, 3);
+      assert.equal(git('rev-parse', branch), head);
+      assert.equal((await check(base)).code, 0);
+      git('rebase', '-q', '--onto', 'main', base, branch);
+      assert.equal((await check('main')).code, 0);
+      parent = branch;
+    }
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('large binary reviews are bounded by changed paths and detect a replacement', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const video = path.join(repo, 'video.bin');
+    // The encoded binary patch exceeds the 64 MiB subprocess buffer.
+    const bytes = randomBytes(55 * 1024 * 1024);
+    bytes[0] = 0;
+    await fs.writeFile(video, bytes);
+    git('add', 'video.bin');
+    git('commit', '-qm', 'video');
+    const add = await run(repo, 'verdict', 'add', 'job', '--pr', '8', '--by', 'human:Lee', '--at', 'feat', '--base', 'main');
+    assert.equal(add.code, 0, add.stderr);
+    const check = () => run(repo, 'verdict', 'check', 'job', '--pr', '8', '--base', 'main', '--head', 'feat');
+    assert.equal((await check()).code, 0);
+    await fs.writeFile(video, Buffer.from([0, 1, 2]));
+    git('commit', '-qam', 'replace video');
+    assert.equal((await check()).code, 3);
   } finally {
     await cleanup(repo);
   }
