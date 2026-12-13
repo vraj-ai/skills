@@ -185,6 +185,41 @@ test('a child review survives a squash onto the new live base, legacy ids requir
   }
 });
 
+test('three squash layers use the original middle tip to replay the top', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const layers = [];
+    for (const [branch, pr] of [['middle', '7'], ['top', '8']]) {
+      const base = git('rev-parse', 'HEAD');
+      git('switch', '-qc', branch);
+      await fs.writeFile(path.join(repo, branch), branch);
+      git('add', branch);
+      git('commit', '-qm', branch);
+      const head = git('rev-parse', branch);
+      const add = await run(repo, 'verdict', 'add', 'job', '--pr', pr, '--by', 'human:Lee', '--at', head, '--base', base);
+      assert.equal(add.code, 0, add.stderr);
+      const check = against => run(repo, 'verdict', 'check', 'job', '--pr', pr, '--head', branch, '--base', against);
+      assert.equal((await check(base)).code, 0);
+      layers.push({ branch, base, head, check });
+    }
+    let parent = 'feat';
+    for (const { branch, base, head, check } of layers) {
+      if (branch === 'top') assert.equal((await check(parent)).code, 3);
+      git('switch', '-q', 'main');
+      git('merge', '--squash', '-q', parent);
+      git('commit', '-qm', 'squashed ' + parent);
+      assert.equal((await check('main')).code, 3);
+      assert.equal(git('rev-parse', branch), head);
+      assert.equal((await check(base)).code, 0);
+      git('rebase', '-q', '--onto', 'main', base, branch);
+      assert.equal((await check('main')).code, 0);
+      parent = branch;
+    }
+  } finally {
+    await cleanup(repo);
+  }
+});
+
 test('large binary reviews are bounded by changed paths and detect a replacement', async () => {
   const { repo, git } = await makeRepo();
   try {
