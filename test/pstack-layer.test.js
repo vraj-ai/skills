@@ -30,7 +30,7 @@ test('ship runs poteto-mode inside and uses interrogate when no reviewer is conf
   assert.match(ship, /\/poteto-mode/);
   assert.match(ship, /inside this skill/);
   assert.match(ship, /\/interrogate/);
-  assert.match(ship, /`land` still owns merged/);
+  assert.match(ship, /hand PRs to `\/land` for readiness/);
 });
 
 test('grill keeps product questions and can hand off to interrogate', async () => {

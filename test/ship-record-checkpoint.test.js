@@ -102,3 +102,21 @@ test('observe never fails a host, even outside a repository', async () => {
     await cleanup(outside);
   }
 });
+
+test('checkpoint preserves every dirty path including unstaged, staged and untracked files', async () => {
+  const { repo, git, dir } = await makeRepo();
+  try {
+    await fs.writeFile(path.join(dir, 'job.md'), record('feat', repo));
+    await fs.writeFile(path.join(repo, 'a.txt'), 'changed');
+    await fs.writeFile(path.join(repo, 'new file'), 'new');
+    git('add', 'new file');
+    await fs.writeFile(path.join(repo, 'other'), 'untracked');
+    const result = await run(repo, 'checkpoint', 'job');
+    assert.equal(result.code, 0, result.stdout);
+    const obs = JSON.parse(await fs.readFile(path.join(dir, 'job.observed.json'), 'utf8'));
+    assert.deepEqual(obs.dirty, { changed: ['a.txt', 'new file'], untracked: ['other'] });
+    assert.equal((await run(repo, 'check', 'job', '--require', 'head')).code, 0);
+  } finally {
+    await cleanup(repo);
+  }
+});

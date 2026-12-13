@@ -56,7 +56,7 @@ test('a verdict is current only while the reviewed patch is unchanged', async ()
     assert.equal(added.code, 0, added.stderr);
     assert.match(added.stdout, /verdict=recorded/);
 
-    const current = await run(repo, 'verdict', 'check', 'job', '--pr', '7');
+    const current = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--base', 'main', '--head', 'HEAD');
     assert.equal(current.code, 0, current.stdout + current.stderr);
 
     // A documentation-only change still changes the patch and needs a fresh
@@ -64,7 +64,7 @@ test('a verdict is current only while the reviewed patch is unchanged', async ()
     await fs.writeFile(path.join(repo, 'NOTES.md'), 'explain the flag\n');
     git('add', '.');
     git('commit', '-qm', 'docs');
-    const stale = await run(repo, 'verdict', 'check', 'job', '--pr', '7');
+    const stale = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--base', 'main', '--head', 'HEAD');
     assert.equal(stale.code, 3, stale.stdout);
     assert.match(stale.stdout, /verdict=stale/);
   } finally {
@@ -78,7 +78,7 @@ test('a commit made only after the review is stale, and a missing revision is un
     const reviewed = git('rev-parse', 'HEAD');
     await run(repo, 'verdict', 'add', 'job', '--pr', '9', '--by', 'human:vraj', '--at', reviewed, '--base', 'main');
 
-    const absent = await run(repo, 'verdict', 'check', 'job', '--pr', '99');
+    const absent = await run(repo, 'verdict', 'check', 'job', '--pr', '99', '--base', 'main', '--head', 'HEAD');
     assert.equal(absent.code, 3);
     assert.match(absent.stdout, /verdict=unknown/);
 
@@ -128,6 +128,50 @@ I re-read the parser by hand before asking for review.
     text = await fs.readFile(file, 'utf8');
     assert.match(text, /hand before asking for review/);
     assert.equal((text.match(/^\| 7 \|/gm) ?? []).length, 1);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('a changed string is stale even with the reviewed head checked out', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const set = async value => {
+      await fs.writeFile(path.join(repo, 'app.js'), 'export const label = "' + value + '";\n');
+      git('commit', '-qam', value);
+    };
+    await set('a b');
+    const reviewed = git('rev-parse', 'HEAD');
+    await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', reviewed, '--base', 'main');
+    await set('ab');
+    git('switch', '-q', '--detach', reviewed);
+    const check = (...args) => run(repo, 'verdict', 'check', 'job', '--pr', '7', ...args);
+    assert.equal((await check('--head', 'feat', '--base', 'main')).code, 3);
+    assert.notEqual((await check()).code, 0);
+    assert.notEqual((await check('--head', 'feat')).code, 0);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('a child review survives a squash onto the new live base, legacy ids require review', async () => {
+  const { repo, git, dir } = await makeRepo();
+  try {
+    git('switch', '-qc', 'child');
+    await fs.writeFile(path.join(repo, 'child'), 'payload\n');
+    git('add', 'child');
+    git('commit', '-qm', 'child');
+    await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', 'child', '--base', 'feat');
+    git('switch', '-q', 'main');
+    git('merge', '--squash', '-q', 'feat');
+    git('commit', '-qm', 'squashed');
+    git('rebase', '-q', '--onto', 'main', 'feat', 'child');
+    git('switch', '-q', 'main');
+    const check = () => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'child', '--base', 'main');
+    assert.equal((await check()).code, 0);
+    const file = path.join(dir, 'job.md');
+    await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('v2:', ''));
+    assert.equal((await check()).code, 3);
   } finally {
     await cleanup(repo);
   }

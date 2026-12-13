@@ -67,36 +67,27 @@ That's the whole loop: `/ship` does the work, `/land` merges it,
 ## How `/ship` works
 
 <p align="center">
-  <img src="assets/flow.svg" alt="An idea or issue enters /ship. A feature runs context, design, issues, build, prove, and review; a small task skips straight to build. /land merges the verified run. Every phase writes the ship record, which /snapshot completes and /resume-work reads." width="100%">
+  <img src="assets/flow.svg" alt="Ship uses context, design and issues where needed, then builds, verifies and reviews the change. Land checks PRs in order. Snapshot saves progress and resume-work continues from it." width="100%">
 </p>
 
-`/ship <idea or #issue>` sizes the task and says which way it went. **Small**
-means one file or an obvious change, with no design fork and no open product
-question, and it goes straight to Build. **Medium** is several files or real
-logic with no risk trigger: it runs `/how` on the touched code, names the data
-shape, works one issue, then builds inline without delegation, proves, and gets
-reviewed. Everything else is a **feature**, which runs every phase inside
-`/ship`, so you never have to call `/grill` or `/issues` yourself.
+`/ship <idea or #issue>` reuses existing work. A **small** fix goes straight to
+build. A **medium** change has a clear design and one verifiable unit. A
+**feature** involves design decisions, multiple units or material risk to
+contracts, permissions, data, concurrency or integrations. Risk determines
+which behavior needs proof. An internal import alone adds no extra steps.
 
-Risk beats size. A public contract, a module boundary, auth, persistence or a
-migration, concurrency, an external provider, or a delete or rename makes the
-work at least a feature however small the diff. The record keeps the largest
-size the work ever needed, so a task cannot shrink back past the phases it
-already spent.
-
-| # | Phase | What happens |
-|---|---|---|
-| 1 | **Context** | pstack `/recall` digs up prior chats, PRs, reverted fixes, and symptoms users still report. `/how` and `/why` run in parallel over the code being changed. Then `/teach` walks you through the plan: how it works now, what will change, and why. This is your chance to correct it before any design. |
-| 2 | **Design** | Name the data shape first. Anything crossing a module or public contract goes through `/architect`. A fork that running code can settle gets a prototype, not a question. `/grill` asks only the product calls no experiment can settle. A contested design goes through `/interrogate`. |
-| 3 | **Issues** | `/issues` files one issue per verifiable unit, in dependency order, each with a Verification-command and the `verify-<app>` feature that proves it. Issues are the durable plan that other people and machines see. |
-| 4 | **Build** | pstack `/poteto-mode`'s Feature playbook (Bug-fix for a defect) builds against the named data shape in small ordered commits. The PR names each principle that shaped a decision. |
-| 5 | **Prove** | The Verification-command runs after the final edit, then the project's `verify-<app>` skill drives the feature on the real surface. An inconclusive run is not a pass. |
-| 6 | **Review** | A context that didn't write the code gives the verdict: your PR bot, a configured reviewer, or `/interrogate`. The PR says `Closes #N`. If a user-facing feature changed, `/maintain-verification-skill` keeps the verify skill's feature map honest. |
-| 7 | **Land** | `/land` merges only the contiguous verified run, bottom-up, and only under an explicit grant from you or repo policy. Without one it stops at merge-ready and tells you who needs to merge. |
+| When | What happens |
+|---|---|
+| Context is missing | Trace affected code with `/how`, investigate history with `/recall` or `/why`, and use `/teach` for a walkthrough when useful. |
+| A decision remains | Prototype testable alternatives. Use `/architect` for shared contracts or design alternatives and `/grill` for product choices. |
+| Work splits into separate deliveries | `/issues` records each unit with its Verification-command and `verify-<app>` feature. |
+| Building | Use `/poteto-mode` guidance for complex work. Keep coupled changes together. Leave unrelated cleanup alone. |
+| Proving and reviewing | Run the repo checks and verify the real behavior after the final edit. An independent reviewer must cover the patch before landing. |
+| An open PR needs readiness checks | `/land` checks the stack from the bottom up. Each layer needs current evidence. Merging requires explicit authority. |
 
 ### The ship record
 
-Every phase boundary rewrites one file:
+Each run keeps a local record at
 
 ```
 $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md
@@ -106,12 +97,11 @@ It lives inside `.git`, so it is never committed, never shows up in a diff,
 and is shared by every worktree of the repo. It holds the phase, the next
 action, the context and design the session learned (with `file:line` anchors,
 rejected alternatives, and your grill answers), and a Work table with each
-issue's branch, PR, head SHA, and verification state. A record is meant to be
-at most one phase stale, so a usage limit costs you minutes, not the
-afternoon. `vskills record [slug]` checks a
-record's fields and whether its branch still points at the recorded head;
-ship, snapshot, land, and resume-work run it after every write and before
-every resume.
+issue's branch, PR, head SHA, and verification state. Run
+`vskills record checkpoint <slug>` on creation and when the phase or next
+action changes. This records the live branch and head, captures dirty paths
+and checks the result. On resume, compare the prior claim with the current
+checkout before attesting again.
 
 ### Stopping and picking up
 
@@ -156,8 +146,10 @@ project's `verify-<app>` skill drives the change the way a user would.
 
 **Only an independent verdict counts.** The author checks what it meant to
 build, not what it actually built. A verdict covers one patch, so after a push
-`/land` compares the patch-id of the full PR diff before it trusts an old
-review. *(`principle-independent-verdict`)*
+`/land` compares the full patch against the live PR base and head.
+`vskills record verdict check <slug> --pr <number> --base <live-base> --head <live-head>`
+requires both revisions. Update ship-record and land together. Older,
+whitespace-insensitive verdicts need fresh review. *(`principle-independent-verdict`)*
 
 ### The tracker says done. Nothing landed.
 
@@ -273,7 +265,7 @@ against upstream:
 | pstack | `/recall`, `/how`, `/why`, `/teach`, `/architect`, `/interrogate`, `/poteto-mode`, `/ketchup`, verification skills, `/setup-pstack` | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) |
 | Addy Osmani | Lifecycle skills: spec, TDD, security, performance, and more | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) |
 | Matt Pocock | Engineering and productivity skills | [mattpocock/skills](https://github.com/mattpocock/skills) |
-| caldoai | `/untangle-codebase` only, for ship's untangle gate | [caldoai/skills](https://github.com/caldoai/skills) |
+| caldoai | `/untangle-codebase` only, for scoped cleanup when needed | [caldoai/skills](https://github.com/caldoai/skills) |
 
 When two skills share a name, the vskills catalogue wins, then pstack, then
 Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and

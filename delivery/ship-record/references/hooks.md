@@ -56,5 +56,5 @@ no PATH dependency beyond `node` itself. A hook that cannot resolve its
 command checkpoints nothing.
 
 Hosts without a verified hook event are not worse off than before: the skill
-text asks the agent to run `observe` at each phase boundary, and `check` still
+text calls `checkpoint` at each phase boundary, and `check` still
 reports drift from the record's own attestation.

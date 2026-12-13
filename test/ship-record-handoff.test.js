@@ -113,3 +113,49 @@ test('import rejects a handoff with no usable record', async () => {
     await cleanup(repo);
   }
 });
+
+test('first import preserves original evidence until the right checkout can attest it', async () => {
+  const { repo, git, dir } = await makeRepo(record());
+  try {
+    await run(repo, 'attest', 'job');
+    const original = await fs.readFile(path.join(dir, 'job.md'), 'utf8');
+    const bundle = path.join(repo, 'bundle.md');
+    await fs.writeFile(bundle, (await run(repo, 'handoff', 'export', 'job')).stdout);
+    await fs.rm(dir, { recursive: true });
+    git('switch', '-qc', 'unrelated');
+    assert.equal((await run(repo, 'handoff', 'import', 'job', '--from', bundle)).code, 0);
+    assert.equal((await run(repo, 'check', 'job', '--require', 'head')).code, 3);
+    assert.equal((await run(repo, 'attest', 'job')).code, 3);
+    assert.equal(await fs.readFile(path.join(dir, 'job.md'), 'utf8'), original);
+    git('switch', '-q', 'feat');
+    assert.equal((await run(repo, 'check', 'job', '--require', 'head')).code, 0);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('export rejects nested paths inside the checkout', async () => {
+  const { repo } = await makeRepo(record());
+  try {
+    await fs.mkdir(path.join(repo, 'notes'));
+    const result = await run(repo, 'handoff', 'export', 'job', '--out', 'notes/handoff.md');
+    assert.equal(result.code, 4);
+    await assert.rejects(fs.access(path.join(repo, 'notes/handoff.md')));
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('import keeps record sections after a fenced example', async () => {
+  const { repo, dir } = await makeRepo(record({ extra: '\n```sh\nnode verify.js\n```\n\n## Open\nKeep this.' }));
+  try {
+    const bundle = path.join(repo, 'example.md');
+    await fs.writeFile(bundle, (await run(repo, 'handoff', 'export', 'job')).stdout);
+    const result = await run(repo, 'handoff', 'import', 'restored', '--from', bundle);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(await fs.readFile(path.join(dir, 'restored.md'), 'utf8'),
+      await fs.readFile(path.join(dir, 'job.md'), 'utf8'));
+  } finally {
+    await cleanup(repo);
+  }
+});
