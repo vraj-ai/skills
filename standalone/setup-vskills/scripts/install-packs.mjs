@@ -10,6 +10,8 @@
 //   node install-packs.mjs            # link new skills, report anything in the way
 //   node install-packs.mjs --force    # also replace what is in the way (backed up first)
 //   node install-packs.mjs --status   # report installed SHAs against upstream HEADs
+//   node install-packs.mjs --repair-links  # restore absent targets for already linked pack skills
+//   node install-packs.mjs --check    # verify local pack links without network or writes
 //
 // VSKILLS_PACK_<ID>=<dir> uses an existing checkout as-is (never pulled).
 import { execFileSync } from 'node:child_process';
@@ -22,8 +24,7 @@ import { fileURLToPath } from 'node:url';
 // Order is priority: when two packs ship the same skill name, the earlier
 // pack wins and the later one is skipped. vskills' own catalogue beats all.
 // `skip` drops whole directories, `only` keeps just the named skills —
-// caldoai ships several repos' worth of skills but ship's untangle gate
-// needs exactly one.
+// ship uses only one skill from caldoai for scoped cleanup.
 export const PACKS = [
   { id: 'pstack', repo: 'https://github.com/cursor/plugins.git', skills: 'pstack/skills' },
   { id: 'addyosmani', repo: 'https://github.com/addyosmani/agent-skills.git', skills: 'skills' },
@@ -54,8 +55,6 @@ function gitOrigin(dir) {
 }
 
 function checkout(pack, packsDir, log) {
-  const override = process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
-  if (override) return path.resolve(override);
   const dir = path.join(packsDir, pack.id);
   try {
     if (existsSync(path.join(dir, '.git'))) {
@@ -64,7 +63,8 @@ function checkout(pack, packsDir, log) {
         // Never silently pull an unvalidated upstream — a renamed or missing
         // origin would make a bare pull follow whatever the branch tracks.
         // And never delete a checkout that might not be ours: name the fix.
-        log.push(`${pack.id}: checkout at ${dir} has origin ${origin ?? '(none)'}, not ${pack.repo} — left untouched; delete ${dir} (or set VSKILLS_PACK_${pack.id.toUpperCase()}) to repair`);
+        log.push(`${pack.id}: checkout at ${dir} has origin ${origin ?? '(none)'}, not ${pack.repo} — left untouched; check the cached origin or set VSKILLS_PACK_${pack.id.toUpperCase()}`);
+        return null;
       } else {
         execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet', 'origin', 'HEAD'], { stdio: 'pipe' });
       }
@@ -135,51 +135,53 @@ async function writeLockfile(installRoot, lockfile) {
   await rename(tmp, file);
 }
 
-export async function installPacks({ installRoot, targets, packs = PACKS, packsDir, force = false }) {
+function recordSource(lockfile, pack, root, override, dirs) {
+  const isGit = existsSync(path.join(root, '.git'));
+  const head = gitHead(root);
+  // A failed clone can leave an empty directory. Keep the last known entry.
+  if (!isGit && !head && !dirs.length) return;
+  const entry = {
+    repo: pack.repo ?? null,
+    head,
+    updated: new Date().toISOString(),
+    ...(override ? { override: true } : {}),
+  };
+  const origin = gitOrigin(root);
+  if (origin) entry.origin = origin;
+  // A temporarily unreadable head must not erase a previously good one
+  // for the same git checkout; a genuine non-git source records null.
+  if (entry.head == null && lockfile.packs[pack.id]?.head && isGit) {
+    entry.head = lockfile.packs[pack.id].head;
+    entry.headStale = true;
+  }
+  lockfile.packs[pack.id] = entry;
+}
+
+export async function installPacks({ installRoot, targets, packs = PACKS, packsDir, force = false, check = false, repair = false }) {
+  const local = check || repair;
   const log = [];
+  const issues = [];
   const counts = { linked: 0, 'up-to-date': 0, replaced: 0 };
   const backupRoot = path.join(installRoot, '.vskills-backup');
   const manifest = await readFile(path.join(installRoot, '.vskills-manifest.json'), 'utf8')
     .then((raw) => JSON.parse(raw).skills ?? {})
     .catch(() => {
+      if (local) throw new Error('cannot check pack ownership without a readable .vskills-manifest.json');
       log.push('no readable .vskills-manifest.json — run vskills init first, or pack skills may claim vskills names');
       return {};
     });
   const owner = new Map(Object.keys(manifest).map((name) => [name, 'vskills']));
-  const lockfile = await readLockfile(installRoot);
-  lockfile.packs = lockfile.packs ?? {};
+  const lockfile = local ? null : await readLockfile(installRoot);
 
   for (const pack of packs) {
-    const override = Boolean(process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`]) || Boolean(pack.dir);
-    const root = pack.dir ?? checkout(pack, packsDir, log);
-    // Provenance is recorded only when there is something real to record:
-    // a failed first clone leaves no checkout, and stamping a null entry
-    // would turn an honest never-installed into a misleading unresolved.
-    // A source is real when it has a git identity or yields at least one
-    // skill. An empty debris directory left by a failed clone is neither,
-    // and stamping it would turn an honest never-installed into unresolved.
-    const isGit = existsSync(path.join(root, '.git'));
-    const head = gitHead(root);
-    const real = existsSync(root) && (head != null || isGit || (await skillDirs(root)).length > 0);
-    if (real) {
-      const entry = {
-        repo: pack.repo ?? null,
-        head,
-        updated: new Date().toISOString(),
-        ...(override ? { override: true } : {}),
-      };
-      const origin = gitOrigin(root);
-      if (origin) entry.origin = origin;
-      // A temporarily unreadable head must not erase a previously good one
-      // for the same git checkout; a genuine non-git source records null.
-      if (entry.head == null && lockfile.packs[pack.id]?.head && isGit) {
-        entry.head = lockfile.packs[pack.id].head;
-        entry.headStale = true;
-      }
-      lockfile.packs[pack.id] = entry;
-    }
+    const override = pack.dir || process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
+    const root = override ? path.resolve(override)
+      : local ? path.join(packsDir, pack.id) : checkout(pack, packsDir, log);
+    if (!root) continue;
     const dirs = (await skillDirs(path.join(root, pack.skills), pack.skip))
       .filter((dir) => !pack.only || pack.only.includes(path.basename(dir)));
+    if (local && !dirs.length) issues.push(`${pack.id}: no matching skills at ${root}`);
+    if (!local) recordSource(lockfile, pack, root, override, dirs);
     for (const dir of dirs) {
       const name = path.basename(dir);
       if (owner.has(name)) {
@@ -188,6 +190,25 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
       }
       owner.set(name, pack.id);
       const installed = path.join(installRoot, name);
+      if (local) {
+        const source = await realpath(dir);
+        if (await realpath(installed).catch(() => null) !== source) {
+          issues.push(`${installed}: missing or conflicting link to ${dir}`);
+          continue;
+        }
+        counts['up-to-date']++;
+        for (const target of targets) {
+          const to = path.join(target, name);
+          if (await realpath(to).catch(() => null) === source) {
+            counts['up-to-date']++;
+          } else if (repair && await link(installed, to, { force: false }) === 'linked') {
+            counts.linked++;
+          } else {
+            issues.push(`${to}: missing or conflicting link to ${dir}`);
+          }
+        }
+        continue;
+      }
       for (const [from, to] of [[dir, installed], ...targets.map((t) => [installed, path.join(t, name)])]) {
         const status = await link(from, to, { force, backupRoot });
         if (status !== 'blocked') {
@@ -199,8 +220,8 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
       }
     }
   }
-  await writeLockfile(installRoot, lockfile);
-  return { counts, log, owner };
+  if (!local) await writeLockfile(installRoot, lockfile);
+  return { counts, log, owner, issues };
 }
 
 function lsRemoteHead(repo) {
@@ -256,6 +277,10 @@ export async function packStatus({ installRoot, packs = PACKS, packsDir, remote 
 
 async function main() {
   const installRoot = path.join(os.homedir(), '.agents', 'skills');
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length && !['--check', '--repair-links', '--status', '--force'].includes(args[0]))) {
+    throw new Error('usage: install-packs.mjs [--check | --repair-links | --status | --force]');
+  }
   if (process.argv.includes('--status')) {
     const rows = await packStatus({ installRoot, packsDir: path.join(os.homedir(), '.agents', 'packs') });
     for (const row of rows) {
@@ -274,15 +299,31 @@ async function main() {
   }
   const config = await readFile(path.join(installRoot, '.vskills-config.json'), 'utf8')
     .then(JSON.parse)
-    .catch(() => ({}));
+    .catch(error => {
+      if (error.code === 'ENOENT') return {};
+      throw error;
+    });
   const targets = config.targets?.length ? config.targets : [path.join(os.homedir(), '.claude', 'skills')];
-  const { counts, log } = await installPacks({
+  const check = args.includes('--check');
+  const repair = args.includes('--repair-links');
+  const { counts, log, issues } = await installPacks({
     installRoot,
     targets,
+    check,
+    repair,
     packsDir: path.join(os.homedir(), '.agents', 'packs'),
     force: process.argv.includes('--force'),
   });
   for (const line of log) console.log(line);
+  if (check || repair) {
+    const limit = 10;
+    for (const issue of issues.slice(0, limit)) console.error(issue);
+    if (issues.length > limit) console.error(`... ${issues.length - limit} more issues across configured paths`);
+    if (repair) console.log(`install-packs: ${counts.linked} missing links restored`);
+    console.log(`install-packs: ${counts['up-to-date']} links verified, ${issues.length} issues`);
+    if (issues.length) process.exitCode = 1;
+    return;
+  }
   console.log(`install-packs: ${counts.linked} linked, ${counts.replaced} replaced, ${counts['up-to-date']} up to date`);
 }
 

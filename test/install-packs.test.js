@@ -346,3 +346,44 @@ test('a checkout whose origin was renamed away is not pulled', async () => {
     await cleanup(tmp);
   }
 });
+
+test('pack --check validates sources and targets without fetching, rewriting or repairing', async t => {
+  const home = await makeTmpDir('vskills-check-packs-');
+  t.after(() => cleanup(home));
+  const root = path.join(home, '.agents', 'skills');
+  await fs.mkdir(root, { recursive: true });
+  await fs.writeFile(path.join(root, '.vskills-manifest.json'), '{"skills":{"ship":{}}}');
+  const source = path.join(home, 'local');
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  for (const id of ['PSTACK', 'ADDYOSMANI', 'MATTPOCOCK', 'CALDOAI']) env['VSKILLS_PACK_' + id] = source;
+  const run = (...args) => execFileSync(process.execPath, [
+    skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs'), ...args,
+  ], { encoding: 'utf8', env, stdio: 'pipe' });
+
+  assert.throws(() => run('--check'), /no matching skills/);
+  assert.throws(() => run('--check', '--force'), /usage/);
+  assert.throws(() => run('--chek'), /usage/);
+  assert.deepEqual(await fs.readdir(root), ['.vskills-manifest.json']);
+  await writeSkill(source, 'pstack/skills/teach', { name: 'teach' });
+  await writeSkill(source, 'skills/ship', { name: 'ship' });
+  await writeSkill(source, 'skills/untangle-codebase', { name: 'untangle-codebase' });
+  run();
+  const lock = path.join(root, '.vskills-packs.lock.json');
+  const before = await fs.readFile(lock, 'utf8');
+  assert.match(run('--check'), /4 links verified, 0 issues/);
+  const link = path.join(home, '.claude', 'skills', 'teach');
+  await fs.unlink(link);
+  assert.throws(() => run('--check'), /teach: missing or conflicting/);
+  await assert.rejects(fs.lstat(link), { code: 'ENOENT' });
+  assert.match(run('--repair-links'), /1 missing links restored/);
+  assert.match(run('--check'), /4 links verified, 0 issues/);
+  await fs.unlink(link);
+  await fs.mkdir(link);
+  await fs.writeFile(path.join(link, 'SKILL.md'), 'user');
+  assert.throws(() => run('--repair-links'), /teach: missing or conflicting/);
+  assert.equal(await fs.readFile(path.join(link, 'SKILL.md'), 'utf8'), 'user');
+  await fs.unlink(path.join(root, 'teach'));
+  assert.throws(() => run('--repair-links'), /teach: missing or conflicting/);
+  await assert.rejects(fs.lstat(path.join(root, 'teach')), { code: 'ENOENT' });
+  assert.equal(await fs.readFile(lock, 'utf8'), before);
+});
