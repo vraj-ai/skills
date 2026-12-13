@@ -1,7 +1,7 @@
 ---
 name: snapshot
-version: 3.7.0
-description: Save where you are: checkpoint an unfinished or half-done task so a later session picks it up at the exact phase, before a pause, a context reset, or a task switch. Completes the ship record with live state, the next action, and the context and design this session learned, so resume-work needs no fresh recall. Grants no commit, push, or external-write authority.
+version: 3.7.1
+description: "Save where you are: checkpoint an unfinished or half-done task so a later session picks it up at the exact phase, before a pause, a context reset, or a task switch. Completes the ship record with live state, the next action, and the context and design this session learned, so resume-work needs no fresh recall. Grants no commit, push, or external-write authority."
 dependencies: [push-handoff, ship-record]
 argument-hint: "[next session focus]"
 recommended: true

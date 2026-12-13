@@ -114,7 +114,13 @@ export async function validateSkills(root = repoRoot) {
   for (const [name, skill] of skills) {
     const rel = path.relative(root, skill.dir);
     const file = path.join(rel, 'SKILL.md');
-    const { data, body } = parseFrontmatter(await readFile(path.join(skill.dir, 'SKILL.md'), 'utf8'));
+    const content = await readFile(path.join(skill.dir, 'SKILL.md'), 'utf8');
+    const { data, body } = parseFrontmatter(content);
+    // Our subset parser accepts plain scalars that YAML harnesses reject.
+    const description = content.split(/^---\s*$/m, 2)[1]?.match(/^description:[ \t]*(.*)$/m)?.[1].trim();
+    if (description && !/^(['"]).*\1$/.test(description) && /:\s/.test(description)) {
+      violations.push({ file, rule: 'description', detail: 'quote a description containing a colon followed by whitespace' });
+    }
     const vendored = typeof data.source === 'string' && data.source.length > 0;
 
     if (name !== path.basename(skill.dir)) {
