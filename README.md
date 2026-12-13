@@ -49,10 +49,11 @@ checkpoint hooks can resolve it in every shell:
 npm install -g @vskills/cli
 ```
 
-**2. Set up.** In your agent, run `/setup-vskills`. It installs the
-pstack, Addy Osmani, Matt Pocock, and caldoai skill packs, routes models with
-`/setup-pstack`, and offers to give your project a first design, a
-verification skill, and an `AGENTS.md`. Restart the harness afterwards.
+**2. Set up.** Run `/setup-vskills` in your agent. Full setup installs the
+catalogue and four packs, then offers routing, hooks and project onboarding.
+For a read-only check use `/setup-vskills check`. Use `/setup-vskills update`
+to refresh the machine without rewriting project files. Reload sessions
+that cache skill discovery.
 
 **3. Ship.**
 
@@ -62,7 +63,7 @@ verification skill, and an `AGENTS.md`. Restart the harness afterwards.
 
 That's the whole loop: `/ship` does the work, `/land` merges it,
 `/snapshot` and `/resume-work` cover the stops in between. Re-run
-`/setup-vskills` any time to update everything.
+`/setup-vskills` whenever you want to check or refresh an installation.
 
 ## How `/ship` works
 
@@ -255,7 +256,7 @@ node scripts/run-evals.mjs         # tier 2: does the right skill trigger?
 ## Skills from elsewhere
 
 `/setup-vskills` installs four packs from their upstream repos with
-`scripts/install-packs.mjs`. It clones each one into `~/.agents/packs/<pack>`
+[install-packs.mjs](standalone/setup-vskills/scripts/install-packs.mjs). It clones each one into `~/.agents/packs/<pack>`
 and pulls them on later runs, recording every pack's resolved HEAD in
 `~/.agents/skills/.vskills-packs.lock.json` — `--status` compares that record
 against upstream:
@@ -266,6 +267,11 @@ against upstream:
 | Addy Osmani | Lifecycle skills: spec, TDD, security, performance, and more | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) |
 | Matt Pocock | Engineering and productivity skills | [mattpocock/skills](https://github.com/mattpocock/skills) |
 | caldoai | `/untangle-codebase` only, for scoped cleanup when needed | [caldoai/skills](https://github.com/caldoai/skills) |
+
+In setup-vskills 3.0+, `install-packs.mjs --check` verifies local pack links
+offline. `--repair-links` restores missing harness links from already linked
+pack skills without fetching, changing the lockfile or replacing conflicts.
+Older scripts can treat unknown flags as an installation.
 
 When two skills share a name, the vskills catalogue wins, then pstack, then
 Addy Osmani, then Matt Pocock, then caldoai. The losing skill is skipped and
@@ -288,20 +294,27 @@ npx @vskills/cli init --recommended      # exactly the recommended set, dropping
 npx @vskills/cli init --all              # install every skill
 npx @vskills/cli init --only ship,land   # install exactly these skills
 npx @vskills/cli list                    # what is installed, what has drifted
+vskills doctor                           # offline check of this CLI’s catalogue and links
 npx @vskills/cli add <skill>             # one skill plus its dependencies
 npx @vskills/cli update [skill...]       # refresh, skipping your local edits
 ```
 
+`vskills doctor` checks selected skills and their dependencies against the
+manifest and the running CLI's files. It resolves every configured target
+link and exits nonzero for issues. It never installs, repairs or fetches.
+Use `node bin/vskills.js doctor` from this checkout to check against local
+source. A clean result covers the configured catalogue paths. Check third-party
+packs separately.
+
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
 `setup-vskills`, and `ponytail`. Their dependencies bring in `land`,
-`push-handoff`, and four principles, so a fresh machine lands 13 skills,
-everything the workflow above needs. On a TTY, `init` shows that set and
+`ship-record`, `push-handoff` and four principles. On a TTY, `init` shows that set and
 offers to accept it (plain Enter), install everything, or pick names. `--yes`
 and non-TTY runs take the recommended set without asking.
 
-**Your edits are safe.** A skill whose content hash no longer matches the
-manifest is marked `drifted` and left alone. Only `--force` overwrites it, and
-it backs the old copy up to `~/.agents/skills/.vskills-backup/` first. Copies
+**Use `update` to preserve local edits.** It skips drifted skills unless
+you pass `--force`. Noninteractive `init` can replace conflicting copies.
+Replaced local edits are backed up under `~/.agents/skills/.vskills-backup/`. Copies
 stage in a temp dir and swap in with `rename`, so an interrupted install can't
 leave half a skill behind. Every guarantee here is pinned by a test in
 [`test/`](test/), which ships in the package.

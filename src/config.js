@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { validateTargets } from '../standalone/setup-vskills/scripts/targets.mjs';
 
 export function defaultTargets() {
   return [path.join(os.homedir(), '.claude', 'skills')];
@@ -14,9 +15,8 @@ export async function readConfig(installRoot) {
   try {
     const raw = await readFile(configPath(installRoot), 'utf8');
     const parsed = JSON.parse(raw);
-    const targets = Array.isArray(parsed.targets) && parsed.targets.length > 0
-      ? parsed.targets
-      : defaultTargets();
+    if (parsed.targets !== undefined) validateTargets(parsed.targets, installRoot);
+    const targets = parsed.targets?.length ? parsed.targets : defaultTargets();
     // An empty array is corrupt state we wrote ourselves (the now-fixed
     // empty-selection bug), not a deliberate "select nothing" — treat it the
     // same as null so it falls through to the normal derivation and self-heals.

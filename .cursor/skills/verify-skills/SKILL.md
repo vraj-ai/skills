@@ -1,14 +1,14 @@
 ---
 name: verify-skills
 description: Prove the vskills repository by linting every skill's frontmatter and relative cross-references, then running the test suite. Use before claiming this repo works, after a skill edit, or when a pull request needs verification evidence.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Verify skills
 
 This repository is a skill catalogue and a Node installer. Proof is the command output, not a summary of it. Run both commands from the repository root. A non-zero exit is a failure. Paste the `validate-skills:` line and the test summary into the PR body.
 
-Feature map: [frontmatter](features/frontmatter.md), [cross-references](features/cross-references.md), [routing](features/routing.md).
+Feature map: [frontmatter](features/frontmatter.md), [cross-references](features/cross-references.md), [routing](features/routing.md), [setup](features/setup.md).
 
 ## Frontmatter and cross-references
 

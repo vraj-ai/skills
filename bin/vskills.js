@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runInit } from '../src/commands/init.js';
 import { runUpdate } from '../src/commands/update.js';
 import { runList } from '../src/commands/list.js';
+import { runDoctor } from '../src/commands/doctor.js';
 import { runAdd } from '../src/commands/add.js';
 import { resolveShipRecordScript } from '../src/shiprecord.js';
 import { readConfig, writeConfig } from '../src/config.js';
@@ -32,6 +33,7 @@ Usage:
   vskills update [skill...]       Update installed skills (all, or just the named ones)
   vskills update --force <skill>  Overwrite a locally-modified (drifted) skill
   vskills list                    Show every skill and its local install status
+  vskills doctor                  Check catalogue contents and configured links offline
   vskills record <args...>        Run the installed ship-record tool with these arguments
 
 Options:
@@ -138,7 +140,7 @@ export async function main(argv) {
     return 0;
   }
 
-  if (!['init', 'add', 'update', 'list', 'record'].includes(command)) {
+  if (!['init', 'add', 'update', 'list', 'doctor', 'record'].includes(command)) {
     console.error(`unknown command: ${command}`);
     console.log(HELP);
     return 1;
@@ -223,6 +225,17 @@ export async function main(argv) {
     const result = await runInit({ repoRoot, installRoot, targets, resolveConflicts, selection: resolved.names });
     report("V's Skills — installing", result);
     return result.ok ? 0 : 1;
+  }
+
+  if (command === 'doctor') {
+    if (rest.length) {
+      console.error('usage: vskills doctor');
+      return 1;
+    }
+    const { issues, summary } = await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection });
+    for (const issue of issues) console.error(warningLine(issue));
+    console.log(summary);
+    return issues.length ? 1 : 0;
   }
 
   if (command === 'list') {
