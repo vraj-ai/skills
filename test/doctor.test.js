@@ -77,3 +77,14 @@ test('doctor compares the actual source and follows newly required dependencies'
   assert.ok(issues.some(line => line.includes('primary: differs from this CLI')));
   assert.ok(issues.some(line => line.includes('extra: missing or unreadable')));
 });
+
+test('invalid harness paths stop the catalogue before any partial update', async t => {
+  const { home, root, cli } = await fixture(t);
+  const first = path.join(home, 'agent');
+  await writeConfig(root, { targets: [first, path.join(root, 'nested')], selection: ['grill'] });
+  const result = cli('update');
+  assert.equal(result.status, 1);
+  assert.match(result.output, /absolute harness paths/);
+  await assert.rejects(fs.lstat(first), { code: 'ENOENT' });
+  assert.deepEqual(await fs.readdir(root), ['.vskills-config.json']);
+});

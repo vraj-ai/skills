@@ -16,10 +16,11 @@
 // VSKILLS_PACK_<ID>=<dir> uses an existing checkout as-is (never pulled).
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, realpath, rename, symlink, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, readlink, realpath, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateTargets } from './targets.mjs';
 
 // Order is priority: when two packs ship the same skill name, the earlier
 // pack wins and the later one is skipped. vskills' own catalogue beats all.
@@ -158,7 +159,9 @@ function recordSource(lockfile, pack, root, override, dirs) {
 }
 
 export async function installPacks({ installRoot, targets, packs = PACKS, packsDir, force = false, check = false, repair = false }) {
+  validateTargets(targets, installRoot);
   const local = check || repair;
+  const sourceDirs = [];
   const log = [];
   const issues = [];
   const counts = { linked: 0, 'up-to-date': 0, replaced: 0 };
@@ -178,7 +181,9 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
     const root = override ? path.resolve(override)
       : local ? path.join(packsDir, pack.id) : checkout(pack, packsDir, log);
     if (!root) continue;
-    const dirs = (await skillDirs(path.join(root, pack.skills), pack.skip))
+    const sourceDir = path.join(root, pack.skills);
+    sourceDirs.push(sourceDir);
+    const dirs = (await skillDirs(sourceDir, pack.skip))
       .filter((dir) => !pack.only || pack.only.includes(path.basename(dir)));
     if (local && !dirs.length) issues.push(`${pack.id}: no matching skills at ${root}`);
     if (!local) recordSource(lockfile, pack, root, override, dirs);
@@ -220,7 +225,20 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
       }
     }
   }
-  if (!local) await writeLockfile(installRoot, lockfile);
+  if (local) {
+    // Deleted upstream skills have no source entry to visit. Only inspect
+    // unclaimed links pointing into a pack, leaving unrelated installs alone.
+    for (const entry of await readdir(installRoot, { withFileTypes: true })) {
+      if (!entry.isSymbolicLink() || owner.has(entry.name)) continue;
+      const file = path.join(installRoot, entry.name);
+      const dest = path.resolve(installRoot, await readlink(file));
+      if (sourceDirs.some(dir => dest.startsWith(dir + path.sep))) {
+        issues.push(`${file}: stale pack link to ${dest}`);
+      }
+    }
+  } else {
+    await writeLockfile(installRoot, lockfile);
+  }
   return { counts, log, owner, issues };
 }
 
@@ -303,7 +321,9 @@ async function main() {
       if (error.code === 'ENOENT') return {};
       throw error;
     });
-  const targets = config.targets?.length ? config.targets : [path.join(os.homedir(), '.claude', 'skills')];
+
+  const targets = config.targets === undefined || (Array.isArray(config.targets) && !config.targets.length)
+    ? [path.join(os.homedir(), '.claude', 'skills')] : config.targets;
   const check = args.includes('--check');
   const repair = args.includes('--repair-links');
   const { counts, log, issues } = await installPacks({

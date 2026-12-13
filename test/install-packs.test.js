@@ -387,3 +387,37 @@ test('pack --check validates sources and targets without fetching, rewriting or 
   await assert.rejects(fs.lstat(path.join(root, 'teach')), { code: 'ENOENT' });
   assert.equal(await fs.readFile(lock, 'utf8'), before);
 });
+
+test('offline inspection catches a skill removed from a still populated pack', async t => {
+  const home = await makeTmpDir('vskills-stale-pack-');
+  t.after(() => cleanup(home));
+  const installRoot = path.join(home, 'installed');
+  const targets = [path.join(home, 'agent')];
+  await fs.mkdir(installRoot);
+  await fs.writeFile(path.join(installRoot, '.vskills-manifest.json'), '{"skills":{}}');
+  const pack = { id: 'fixture', dir: path.join(home, 'local'), skills: 'skills' };
+  for (const name of ['keep', 'gone']) await writeSkill(pack.dir, 'skills/' + name, { name });
+  const options = { installRoot, targets, packs: [pack] };
+  await installPacks(options);
+  await fs.rm(path.join(pack.dir, 'skills/gone'), { recursive: true });
+  const result = await installPacks({ ...options, check: true });
+  assert.ok(result.issues.some(issue => issue.includes('gone: stale pack link')));
+  assert.ok((await fs.lstat(path.join(installRoot, 'gone'))).isSymbolicLink());
+});
+
+test('reject malformed targets before attempting any pack repair', async t => {
+  const home = await makeTmpDir('vskills-invalid-target-');
+  t.after(() => cleanup(home));
+  const root = path.join(home, '.agents', 'skills');
+  await fs.mkdir(root, { recursive: true });
+  await fs.writeFile(path.join(root, '.vskills-manifest.json'), '{"skills":{}}');
+  const script = skillPath(repo, 'setup-vskills', 'scripts', 'install-packs.mjs');
+  const target = path.join(home, 'first');
+  for (const targets of ['xy', [target, 'relative'], [target, null], [root]]) {
+    await fs.writeFile(path.join(root, '.vskills-config.json'), JSON.stringify({ targets }));
+    assert.throws(() => execFileSync(process.execPath, [script, '--repair-links'], {
+      cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'pipe',
+    }), /absolute harness paths/);
+  }
+  assert.deepEqual(await fs.readdir(home), ['.agents']);
+});
