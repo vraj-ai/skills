@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.0.0
+version: 2.0.1
 description: Check, attest, and export the ship record every delivery skill shares. Reads the record at $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md, validates its fields, phases, and sizes, reports whether the recorded branch still points at the recorded head, and fails closed on a required-but-stale record. Use from ship, land, snapshot, and resume-work, or directly when a record looks stale.
 dependencies: []
 recommended: false
@@ -32,7 +32,7 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 
 ## Verdicts
 
-Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using whitespace-sensitive `v2` IDs. The caller supplies both forge revisions. Only exit 0 with `verdict=current` passes. Old IDs require a fresh review.
+Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using `v3` fingerprints of changed paths, modes and full before/after object IDs. This includes whitespace and binary changes. A rebase that changes other lines in a touched file also needs review. The caller supplies both forge revisions. Only exit 0 with `verdict=current` passes. Old IDs require a fresh review.
 
 ## Handoff
 

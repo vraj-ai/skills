@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -162,15 +163,44 @@ test('a child review survives a squash onto the new live base, legacy ids requir
     git('add', 'child');
     git('commit', '-qm', 'child');
     await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', 'child', '--base', 'feat');
+    const oldParent = git('rev-parse', 'feat');
+    const reviewedChild = git('rev-parse', 'child');
+    const check = (base = 'main') => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'child', '--base', base);
+    assert.equal((await check(oldParent)).code, 0);
     git('switch', '-q', 'main');
     git('merge', '--squash', '-q', 'feat');
     git('commit', '-qm', 'squashed');
-    git('rebase', '-q', '--onto', 'main', 'feat', 'child');
+    // A forge may retarget before replay. The old pair permits replay only.
+    assert.equal((await check()).code, 3);
+    assert.equal(git('rev-parse', 'child'), reviewedChild);
+    assert.equal((await check(oldParent)).code, 0);
+    git('rebase', '-q', '--onto', 'main', oldParent, 'child');
     git('switch', '-q', 'main');
-    const check = () => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'child', '--base', 'main');
     assert.equal((await check()).code, 0);
     const file = path.join(dir, 'job.md');
-    await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('v2:', ''));
+    await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('v3:', 'v2:'));
+    assert.equal((await check()).code, 3);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('large binary reviews are bounded by changed paths and detect a replacement', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    const video = path.join(repo, 'video.bin');
+    // The encoded binary patch exceeds the 64 MiB subprocess buffer.
+    const bytes = randomBytes(55 * 1024 * 1024);
+    bytes[0] = 0;
+    await fs.writeFile(video, bytes);
+    git('add', 'video.bin');
+    git('commit', '-qm', 'video');
+    const add = await run(repo, 'verdict', 'add', 'job', '--pr', '8', '--by', 'human:Lee', '--at', 'feat', '--base', 'main');
+    assert.equal(add.code, 0, add.stderr);
+    const check = () => run(repo, 'verdict', 'check', 'job', '--pr', '8', '--base', 'main', '--head', 'feat');
+    assert.equal((await check()).code, 0);
+    await fs.writeFile(video, Buffer.from([0, 1, 2]));
+    git('commit', '-qam', 'replace video');
     assert.equal((await check()).code, 3);
   } finally {
     await cleanup(repo);

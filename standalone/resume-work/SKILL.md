@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.6.0
+version: 2.6.1
 description: Pick up exactly where a stopped or paused task stopped, at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. In the same chat after a usage limit it re-reads nothing. In a fresh chat the record carries the context. Use to resume after a limit resets, or to take over a task another agent claims it finished.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -27,4 +27,4 @@ For drift inspect commits and affected files since the recorded head, plus curre
 
 ## Continue
 
-Resume context, design, issues, build or review with `/ship` at the first unfinished step. For land use `/land` from live state. Resolve a blocker first. For done, report and stop. If Next already landed or changed, derive it again. Verify the resulting behavior and use `/snapshot` on pause. Report material drift and where work resumed.
+For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. For done, report and stop. If Next already landed or changed, derive it again. Verify the resulting behavior and use `/snapshot` on pause. Report material drift and where work resumed.

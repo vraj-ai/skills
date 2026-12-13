@@ -9,9 +9,9 @@
 // diff that is empty, a missing patch-id, or a git failure all mean "not
 // verified", never "assume it is fine".
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const SHA = /^[0-9a-f]{7,40}$/;
-const PATCH_ID = /^[0-9a-f]{40}$/;
 
 export class VerdictError extends Error {
   constructor(message, code = 3) {
@@ -21,13 +21,11 @@ export class VerdictError extends Error {
   }
 }
 
-function git(cwd, args, { input } = {}) {
+function git(cwd, args) {
   try {
     return execFileSync('git', args, {
       cwd,
-      input,
-      encoding: 'buffer',
-      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {
@@ -52,9 +50,9 @@ export function resolveCommit(cwd, revision) {
   return sha;
 }
 
-// The patch-id of the full diff from the merge base of base and head to head.
-// Flags are pinned so two machines with different git config compute the same
-// id: no colour, no external diff, no textconv, and --verbatim to retain whitespace inside code and literals.
+// Raw records include modes, full before/after object IDs and NUL-delimited
+// paths. This preserves whitespace and binary changes without materializing
+// patch payloads. A rebase changing another part of a touched file needs review.
 export function patchId(cwd, base, head) {
   const baseSha = resolveCommit(cwd, base);
   const headSha = resolveCommit(cwd, head);
@@ -62,18 +60,14 @@ export function patchId(cwd, base, head) {
     throw new VerdictError(`"${base}" and "${head}" are the same commit, so there is no diff to verify`);
   }
   const diff = git(cwd, [
-    '-c', 'core.pager=cat',
-    'diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', `${baseSha}...${headSha}`,
+    'diff', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-relative',
+    '--no-ext-diff', '--ignore-submodules=none', `${baseSha}...${headSha}`, '--',
   ]);
   if (diff.length === 0) {
     throw new VerdictError(`the diff ${base}...${head} is empty, so there is nothing to verify`);
   }
-  const output = git(cwd, ['patch-id', '--verbatim'], { input: diff }).toString().trim();
-  const id = output.split(/\s+/)[0];
-  if (!PATCH_ID.test(id) || /^0+$/.test(id)) {
-    throw new VerdictError(`git patch-id did not return a usable id for ${base}...${head}`);
-  }
-  return { base: baseSha, head: headSha, patchId: `v2:${id}` };
+  const id = createHash('sha256').update(diff).digest('hex');
+  return { base: baseSha, head: headSha, patchId: `v3:${id}` };
 }
 
 // A reviewer is a separate context. "self", an empty id, or the author marker

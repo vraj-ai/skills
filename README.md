@@ -148,8 +148,8 @@ project's `verify-<app>` skill drives the change the way a user would.
 build, not what it actually built. A verdict covers one patch, so after a push
 `/land` compares the full patch against the live PR base and head.
 `vskills record verdict check <slug> --pr <number> --base <live-base> --head <live-head>`
-requires both revisions. Update ship-record and land together. Older,
-whitespace-insensitive verdicts need fresh review. *(`principle-independent-verdict`)*
+requires both revisions. Update ship-record and land together. The v3 fingerprint covers paths, modes and
+full before/after object IDs. Older verdicts need fresh review. *(`principle-independent-verdict`)*
 
 ### The tracker says done. Nothing landed.
 
