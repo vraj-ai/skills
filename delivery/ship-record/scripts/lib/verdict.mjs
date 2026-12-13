@@ -60,7 +60,8 @@ export function patchId(cwd, base, head) {
     throw new VerdictError(`"${base}" and "${head}" are the same commit, so there is no diff to verify`);
   }
   const diff = git(cwd, [
-    'diff', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-relative',
+    // Cancel diff.orderFile so another clone emits the same record order.
+    'diff', '-O/dev/null', '--raw', '-z', '--no-color', '--no-abbrev', '--no-renames', '--no-relative',
     '--no-ext-diff', '--ignore-submodules=none', `${baseSha}...${headSha}`, '--',
   ]);
   if (diff.length === 0) {

@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.6.1
+version: 2.6.2
 description: Pick up exactly where a stopped or paused task stopped, at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. In the same chat after a usage limit it re-reads nothing. In a fresh chat the record carries the context. Use to resume after a limit resets, or to take over a task another agent claims it finished.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -18,6 +18,8 @@ In the same chat keep the existing context and proceed to live checks. In a fres
 For a supplied transfer use `vskills record handoff import <slug> --from <file>`. Read the original position before any attestation. Dirty paths carry no contents. Recover missing work from its source before relying on it.
 
 Without a record or handoff reconstruct from tracker, branches and history. If needed use `/recall` via the Skill tool, `pstack:recall`, `~/.agents/packs/pstack/pstack/skills/recall/SKILL.md` or `$VSKILLS_PACK_PSTACK/pstack/skills/recall/SKILL.md`. Fall back to local evidence and state gaps.
+
+For reconstructed work, confirm the owning branch and worktree, local changes, verification and live PR state first. If work remains, use the sizing and record creation steps in ship’s Start section inline. Create the missing record at the recovered phase and require a successful checkpoint. Go directly to Continue. Never replace an existing record this way.
 
 ## Reconcile
 

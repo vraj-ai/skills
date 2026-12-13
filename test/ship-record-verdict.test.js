@@ -73,6 +73,25 @@ test('a verdict is current only while the reviewed patch is unchanged', async ()
   }
 });
 
+test('a different diff.orderFile in the receiving clone preserves a verdict', async () => {
+  const { repo, git } = await makeRepo();
+  try {
+    await fs.writeFile(path.join(repo, 'z.txt'), 'second file');
+    git('add', 'z.txt');
+    git('commit', '-qm', 'second path');
+    const add = await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'agent:reviewer', '--at', 'feat', '--base', 'main');
+    assert.equal(add.code, 0, add.stderr);
+    const order = path.join(repo, '.git', 'order');
+    await fs.writeFile(order, 'z.txt\n');
+    git('config', 'diff.orderFile', order);
+    assert.equal(git('diff', '--name-only', 'main...feat'), 'z.txt\napp.js');
+    const check = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'feat', '--base', 'main');
+    assert.equal(check.code, 0, check.stdout + check.stderr);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
 test('a commit made only after the review is stale, and a missing revision is unverified', async () => {
   const { repo, git } = await makeRepo();
   try {
