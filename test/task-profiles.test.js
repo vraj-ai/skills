@@ -39,6 +39,18 @@ test('risk, specialist advice and contested decisions get distinct roles before 
   assert.equal(planProfile({ kind: 'land', lanes: 9 }, auto, host).recommended, 'B');
 });
 
+test('ask prefers supported effort for a bound advisor and respects an explicit high requirement', () => {
+  const task = { kind: 'answer', decision: 'specialist' };
+  const prefs = { mode: 'ask', advisor: 'default-only', maxAgents: 2 };
+  const live = { slots: 2, models: ['default-only', 'other'], highEffort: ['other'] };
+  const plan = planProfile(task, prefs, live);
+  assert.equal(plan.ask, true);
+  assert.deepEqual(plan.options[0].agents, [{ role: 'advisor', count: 1, model: 'default-only', effort: 'default' }]);
+  const unavailable = planProfile(task, { ...prefs, highEffort: true }, live);
+  assert.match(unavailable.unavailable, /High effort unavailable/);
+  assert.deepEqual(unavailable.options, [{ profile: 'A', agents: [] }]);
+});
+
 test('worker and reviewer counts respect independent tasks, live slots and the approved total', () => {
   for (const [lanes, risk, cap, slots, profile, workers] of [
     [2, 'routine', 16, 16, 'D', 2],

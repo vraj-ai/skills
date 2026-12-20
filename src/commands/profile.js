@@ -99,13 +99,14 @@ function resolveTeam(profile, counts, task, prefs, host) {
       return { unavailable: 'Insufficient child slots for this profile.' };
     }
     const hard = task.ambitious || task.risk === 'high' || profile === 'E' || role === 'advisor';
-    const useHigh = hard && (prefs.highEffort ?? prefs.mode === 'ask');
-    const candidates = useHigh ? host.highEffort ?? [] : host.models;
-    if (model && !candidates.includes(model)) {
+    const highModels = host.highEffort ?? [];
+    const supportsHigh = model ? highModels.includes(model) : highModels.length > 0;
+    if (hard && prefs.highEffort && !supportsHigh) {
       return { unavailable: `High effort unavailable for ${role}.` };
     }
-    const effort = useHigh && candidates.length ? 'high' : 'default';
-    const binding = model ? { model } : { chooseFrom: candidates.length ? candidates : host.models };
+    const useHigh = hard && supportsHigh && (prefs.highEffort ?? prefs.mode === 'ask');
+    const effort = useHigh ? 'high' : 'default';
+    const binding = model ? { model } : { chooseFrom: useHigh ? highModels : host.models };
     agents.push({ role, count, effort, ...binding });
   }
   return { profile, agents };
