@@ -1,8 +1,9 @@
 ---
 name: route
-version: 1.4.0
+version: 1.5.0
 description: Map a task to the right vskills skill — reads what the user is trying to do, names the matching skill (or sequence), and hands back a paste-ready invocation. Use when unsure which skill fits, where to start, or what to run, or as the entry point to the pipeline.
 disable-model-invocation: true
+dependencies: [ship-record]
 argument-hint: "[what you're trying to do]"
 recommended: false
 ---
@@ -11,13 +12,13 @@ recommended: false
 
 Recommend how to proceed and stop. Leave execution to the chosen workflow.
 
-- **Ordinary solo chat** for a one-off answer such as explaining a pasted
-  expression. If the answer completes the request, recommend no skill.
-- **Solo with vskills** by default for changes that need verification and a
-  place to resume. Start with `ship` or continue with `resume-work`.
-- **Small team** only when the user explicitly requests or authorizes one
-  and the work splits into bounded, independent tasks. Each task needs an
-  owner and a check. One lead verifies the combined result.
+Use `vskills profile plan` and ship-record's `references/profiles.md` to
+recommend A for a direct answer, B for solo delivery, C for independent
+review, advice or a council, D for separate worker assignments or E for
+parallel work with integrated review. For an unset preference explain the
+classification and give options. Routing alone never dispatches agents.
+The everyday commands are `ship`, `land`, `snapshot` and `resume-work`.
+Use the specialist table when the user requests just one part.
 
 | Intent | Skill |
 |---|---|

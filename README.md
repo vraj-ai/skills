@@ -61,9 +61,42 @@ that cache skill discovery.
 /ship #123
 ```
 
-That's the whole loop: `/ship` does the work, `/land` merges it,
-`/snapshot` and `/resume-work` cover the stops in between. Re-run
-`/setup-vskills` whenever you want to check or refresh an installation.
+These four commands cover everyday work. The agent handles supporting skills.
+
+| Command | Use it to |
+|---|---|
+| `/ship #123` | Implement a change and verify the result |
+| `/land 42` | Check whether a PR is ready and merge only with explicit authority |
+| `/snapshot invoices` | Save unfinished work locally |
+| `/resume-work invoices` | Check what changed and continue from the saved phase |
+
+### Choosing how much help to use
+
+Run `/setup-vskills profiles` to change the choice later. **Ask each time**
+is the default if you skip setup. The agent explains its classification and
+offers options once per new task. **Solo** keeps work with one agent.
+**Automatic** selects within the models, roles, high-effort settings and
+child limit you approve. Existing independent review requirements still apply.
+
+| Profile | Example | Approach |
+|---|---|---|
+| A | Explain a snippet | Answer directly |
+| B | Fix and verify a bug | One implementer and a resumable record |
+| C | Change access rules or settle a disputed design | Independent patch review, one specialist advisor, or a council of two advisors |
+| D | Implement separate, independently testable changes | Up to five workers and a lead who verifies the result |
+| E | Migrate many independent components | Up to fifteen workers and a separate reviewer of the combined patch |
+
+The [matched pilot](evals/workflow/README.md) found the same shared outcomes
+for solo and two-worker runs on two small edits. Larger teams, councils and
+model choices are heuristics. Even a large change can need just one owner
+when the edits depend on each other.
+
+Setup can add a rule to your always-loaded instructions with approval so
+ordinary requests get classified too. Without that rule, use the commands
+above. `vskills profile` shows machine preferences. `vskills profile plan`
+checks the task against the host capabilities supplied by the agent. The
+agent handles questions and dispatch through the host. The CLI never calls
+a model or grants permission to spend.
 
 ## How `/ship` works
 
@@ -196,7 +229,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 
 | Skill | Use when |
 |---|---|
-| [`ship`](delivery/ship/SKILL.md) | A change needs verification and a record you can resume. Start solo. A small team needs explicit authorization, independent tasks and a lead who checks the combined result. |
+| [`ship`](delivery/ship/SKILL.md) | A change needs verification and a record you can resume. Choose a task profile and verify the integrated result. |
 | [`land`](delivery/land/SKILL.md) | PRs need driving to merged. Merges only the contiguous verified run, bottom-up, under an explicit grant |
 | [`ship-record`](delivery/ship-record/SKILL.md) | You need the shared ship record read or checked: format, fields, and whether it still matches the branch |
 

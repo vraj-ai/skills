@@ -49,6 +49,7 @@
     { "prompt": "measure how fast this model actually generates tokens", "expect": "test-tps" },
     { "prompt": "turn this folder of markdown docs into something searchable", "expect": "setup-obsidian" },
     { "prompt": "set up vskills on this machine", "expect": "setup-vskills" },
+    { "prompt": "set up my vskills task profiles and model preferences", "expect": "setup-vskills" },
     { "prompt": "check my installed skills and repair missing harness links", "expect": "setup-vskills" },
     { "prompt": "run vskills doctor without changing my setup", "expect": "setup-vskills" },
     { "prompt": "check the real artifact, not the build log", "expect": "principle-real-artifact" },

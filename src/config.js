@@ -28,7 +28,7 @@ export async function readConfig(installRoot) {
       : parsed.selection === 'all' || parsed.selection === 'recommended'
         ? parsed.selection
         : null;
-    return { targets, selection };
+    return { targets, selection, profile: parsed.profile };
   } catch (err) {
     if (err.code === 'ENOENT') return { targets: defaultTargets(), selection: null };
     throw err;

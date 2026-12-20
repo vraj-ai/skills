@@ -1,0 +1,157 @@
+import { readConfig, writeConfig } from '../config.js';
+
+// Planning only. The host supplies current capabilities and enforces permissions.
+const roles = ['worker', 'reviewer', 'advisor'];
+const modelId = value => typeof value === 'string' && /^[\w][\w./:@+-]{0,159}$/.test(value);
+
+function fields(value, allowed) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('expected a JSON object');
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw Error(`unknown field: ${key}`);
+  }
+}
+
+function checkHost(host) {
+  fields(host, ['slots', 'models', 'highEffort']);
+  const { slots = 0, models = [], highEffort = [] } = host;
+  if (!Number.isSafeInteger(slots) || slots < 0) throw Error('invalid available child slots');
+  if (!Array.isArray(models) || !models.every(modelId) ||
+      !Array.isArray(highEffort) || !highEffort.every(id => models.includes(id))) {
+    throw Error('list available model IDs and their highEffort subset');
+  }
+}
+
+function checkPreferences(prefs, host) {
+  fields(prefs, ['mode', 'maxAgents', 'highEffort', 'allow', ...roles]);
+  if (!['ask', 'solo', 'auto'].includes(prefs.mode)) throw Error('choose ask, solo or auto');
+  const bound = roles.filter(role => Object.hasOwn(prefs, role));
+  if (prefs.mode === 'solo' || (prefs.mode === 'ask' && !bound.length)) {
+    fields(prefs, ['mode']);
+    return;
+  }
+  if (!bound.length) throw Error('auto needs at least one role binding');
+  if (!Number.isInteger(prefs.maxAgents) || prefs.maxAgents < 1 || prefs.maxAgents > 16) {
+    throw Error('maxAgents must be 1–16 children, including reviewers and advisors');
+  }
+  if (prefs.worker && prefs.maxAgents < 2) throw Error('worker teams need at least two child slots');
+  if (prefs.allow !== undefined) {
+    const valid = {
+      C: prefs.advisor || prefs.reviewer,
+      D: prefs.worker,
+      E: prefs.worker && prefs.reviewer && prefs.maxAgents >= 3,
+    };
+    if (!Array.isArray(prefs.allow) || !prefs.allow.length ||
+        prefs.allow.some(id => !['C', 'D', 'E'].includes(id) || !valid[id])) {
+      throw Error('allow must list feasible profiles from C, D and E');
+    }
+  }
+  if (prefs.highEffort !== undefined && typeof prefs.highEffort !== 'boolean') throw Error('invalid highEffort');
+  for (const role of bound) {
+    if (!modelId(prefs[role])) throw Error(`invalid ${role} model ID`);
+    if (host && !host.models?.includes(prefs[role])) throw Error(`${role} model unavailable`);
+    if (host && prefs.highEffort && !host.highEffort?.includes(prefs[role])) {
+      throw Error(`high effort unavailable for ${role}`);
+    }
+  }
+  if (host && prefs.maxAgents > (host.slots ?? 0)) throw Error('maxAgents exceeds available child slots');
+}
+
+// Count only independent, substantial assignments with known owners and tests.
+// A difficult decision takes precedence over splitting implementation.
+function classify(task) {
+  fields(task, ['kind', 'decision', 'risk', 'lanes', 'ambitious']);
+  const { kind, decision = 'clear', risk = 'routine', lanes = 0 } = task;
+  if (!['answer', 'delivery', 'land', 'snapshot'].includes(kind) ||
+      !['clear', 'specialist', 'contested'].includes(decision) ||
+      !['routine', 'high'].includes(risk) || !Number.isSafeInteger(lanes) || lanes < 0 ||
+      (task.ambitious !== undefined && typeof task.ambitious !== 'boolean')) {
+    throw Error('invalid task kind, decision, risk, ambition or independent lane count');
+  }
+  if (kind === 'snapshot') return ['A', 'Save the current state without delegation.'];
+  if (decision === 'contested') return ['C', 'Two independent perspectives can resolve a disputed decision.', { advisor: 2 }];
+  if (decision === 'specialist' || (kind === 'answer' && risk === 'high')) return ['C', 'One specialist can resolve a design question.', { advisor: 1 }];
+  if (kind === 'delivery' && lanes >= 2) {
+    if (risk === 'high' || lanes > 5) {
+      return ['E', 'Independent work needs integration and separate review.', { worker: Math.min(lanes, 15), reviewer: 1 }];
+    }
+    return ['D', 'Independent assignments can be checked separately.', { worker: lanes }];
+  }
+  if (risk === 'high') return ['C', 'One owner keeps coupled changes together. Review the result independently.', { reviewer: 1 }];
+  if (kind === 'answer') return ['A', 'A direct answer completes the request.'];
+  return ['B', 'One owner can verify the work and leave a checkpoint.'];
+}
+
+function resolveTeam(profile, counts, task, prefs, host) {
+  if (prefs.allow && !prefs.allow.includes(profile)) {
+    return { unavailable: `Profile ${profile} is outside the saved choices.` };
+  }
+  const limit = Math.min(host.slots ?? 0, prefs.maxAgents ?? 16);
+  const agents = [];
+  for (const [role, wanted] of Object.entries(counts)) {
+    const model = prefs[role];
+    if (!model && prefs.mode === 'auto') return { unavailable: `No configured ${role}.` };
+    if (!host.models?.length || (model && !host.models.includes(model))) {
+      return { unavailable: `No verified ${role} model. Check host capabilities.` };
+    }
+    // E always reserves a reviewer. A council cannot shrink to one advisor.
+    const count = role === 'worker' ? Math.min(wanted, limit - (counts.reviewer ?? 0)) : wanted;
+    if (count < Math.min(wanted, 2) || count > limit) {
+      return { unavailable: 'Insufficient child slots for this profile.' };
+    }
+    const hard = task.ambitious || task.risk === 'high' || profile === 'E' || role === 'advisor';
+    const useHigh = hard && (prefs.highEffort ?? prefs.mode === 'ask');
+    const candidates = useHigh ? host.highEffort ?? [] : host.models;
+    if (model && !candidates.includes(model)) {
+      return { unavailable: `High effort unavailable for ${role}.` };
+    }
+    const effort = useHigh && candidates.length ? 'high' : 'default';
+    const binding = model ? { model } : { chooseFrom: candidates.length ? candidates : host.models };
+    agents.push({ role, count, effort, ...binding });
+  }
+  return { profile, agents };
+}
+
+export function planProfile(task, prefs = { mode: 'ask' }, host = {}) {
+  checkPreferences(prefs);
+  checkHost(host);
+  const [recommended, reason, counts] = classify(task);
+  const solo = task.kind === 'answer' || task.kind === 'snapshot' ? 'A' : 'B';
+  const options = [{ profile: solo, agents: [] }];
+  const plan = { recommended, reason, ask: prefs.mode === 'ask' && task.kind !== 'snapshot', options };
+  if (prefs.mode === 'solo' || task.kind === 'snapshot') return plan;
+
+  if (counts) {
+    const team = resolveTeam(recommended, counts, task, prefs, host);
+    if (team.unavailable) {
+      plan.unavailable = team.unavailable;
+      plan.ask = true;
+    } else {
+      options.unshift(team);
+    }
+  }
+  if (plan.ask && recommended === 'A') options.push({ profile: 'B', agents: [] });
+  if (plan.ask && solo === 'B' && recommended !== 'C') {
+    const review = resolveTeam('C', { reviewer: 1 }, task, prefs, host);
+    if (!review.unavailable) options.push(review);
+  }
+  return plan;
+}
+
+export async function runProfile(installRoot, args) {
+  const [action = 'show', raw, capabilities = '{}'] = args;
+  const { profile = { mode: 'ask' } } = await readConfig(installRoot);
+  if (action === 'show' && args.length <= 1) {
+    checkPreferences(profile);
+    return profile;
+  }
+  if (!['set', 'plan'].includes(action) || !raw || args.length > 3) {
+    throw Error('usage: vskills profile [show | set PREFS [HOST] | plan TASK [HOST]]');
+  }
+  const host = JSON.parse(capabilities);
+  const value = JSON.parse(raw);
+  if (action === 'plan') return planProfile(value, profile, host);
+  checkHost(host);
+  checkPreferences(value, host);
+  await writeConfig(installRoot, { profile: value });
+  return value;
+}

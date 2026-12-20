@@ -1,14 +1,27 @@
 ---
 name: setup-vskills
-version: 3.0.0
-description: Set up vskills on a machine or project, update installed skills and packs, check installation health, or repair missing harness links. Use for first installs, vskills doctor, onboarding a repo, and setup-pstack model routing.
+version: 3.1.0
+description: Set up vskills on a machine or project, choose task profiles and model preferences, update installed skills and packs, check installation health, or repair missing harness links. Use for first installs, vskills doctor, onboarding a repo, and setup-pstack model routing.
 recommended: true
-argument-hint: "[check | install | update | project] [scope]"
+argument-hint: "[check | install | update | project | profiles] [scope]"
 ---
 
 # Setup vskills
 
-Follow the requested scope. A status check is read-only. A machine update leaves projects, hooks and model routing alone. For project-only work go straight to [project setup](references/project.md). On a first full setup install the catalogue and packs, then offer optional configuration together. Reuse decisions the user already made.
+Follow the requested scope. A status check is read-only. A machine update leaves projects, hooks and model routing alone. For project-only work go straight to [project setup](references/project.md). For profiles only use [task profiles](references/profiles.md) without reinstalling anything. On first full setup install the catalogue and packs, then offer optional configuration together. Reuse decisions the user already made.
+
+## Teach the daily workflow
+
+On first setup or onboarding, show the user these four examples. Explain that the agent handles supporting skills internally.
+
+| Command | What happens |
+|---|---|
+| `/ship fix duplicate invoices` | Classify the work, implement and verify up to the authorized endpoint. |
+| `/land 42` | Check PR readiness. Merge only with explicit authority. |
+| `/snapshot invoices` | Save the current phase, evidence and next action locally. |
+| `/resume-work invoices` | Reconcile the saved state and verify current work before declaring readiness. |
+
+Offer [task profiles](references/profiles.md) and ask whether to choose each time, stay solo or use validated automatic defaults. Skipping setup leaves the agent asking on each new task. Offer the always-loaded rule for ordinary questions too. Do not prompt on status checks or routine updates.
 
 ## Check the machine
 

@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.7.0
+version: 2.8.0
 description: Pick up a stopped or paused task at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. Use to resume after a usage limit resets or to take over work another agent claims it finished. Recheck the current worktree even in the same chat.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -30,6 +30,8 @@ Even with the same HEAD and dirty paths, file contents can change during a pause
 For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends.
 
 ## Continue
+
+For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` on the remaining task. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
 
 For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. For done, report and stop. If Next already landed or changed, derive it again.
 
