@@ -1,17 +1,24 @@
 ---
 name: route
-version: 1.3.1
+version: 1.5.0
 description: Map a task to the right vskills skill — reads what the user is trying to do, names the matching skill (or sequence), and hands back a paste-ready invocation. Use when unsure which skill fits, where to start, or what to run, or as the entry point to the pipeline.
 disable-model-invocation: true
+dependencies: [ship-record]
 argument-hint: "[what you're trying to do]"
 recommended: false
 ---
 
 # Route
 
-The entry question is what the user wants to happen next, not which skill
-sounds related. Match the intent below, name the skill, and stop — routing is
-not doing the work.
+Recommend how to proceed and stop. Leave execution to the chosen workflow.
+
+Use `vskills profile plan` and ship-record's `references/profiles.md` to
+recommend A for a direct answer, B for solo delivery, C for independent
+review, advice or a council, D for separate worker assignments or E for
+parallel work with integrated review. For an unset preference explain the
+classification and give options. Routing alone never dispatches agents.
+The everyday commands are `ship`, `land`, `snapshot` and `resume-work`.
+Use the specialist table when the user requests just one part.
 
 | Intent | Skill |
 |---|---|
@@ -29,7 +36,7 @@ not doing the work.
 | Audit a whole codebase into a ranked ticket backlog | `audit` |
 | The constraint, not the code, decides whether work can ship | `delivery-constraints` |
 | One-ticket TDD at a real production seam | `implementation-tdd` |
-| Delegate parallel lanes without losing ownership | `subagent-delegation` |
+| Plan how to divide explicitly authorized parallel work | `subagent-delegation` |
 | Decide between approaches or harden a choice | `ponytail` |
 | Cost/throughput model for an AI subscription or provider | `ai-subscription-unit-economics` |
 | Benchmark a model's tokens-per-second | `test-tps` |
@@ -43,7 +50,7 @@ run.
 
 ## The usual sequences
 
-- Any task → `ship`. It runs the context, design, grill, and issues steps a
+- New delivery → `ship`. It runs the context, design, grill, and issues steps a
   feature needs and hands off to `land`. A small task goes straight to its build.
 - Product questions only, nothing to build yet → `grill`. Agreed work to queue
   without building → `issues`.

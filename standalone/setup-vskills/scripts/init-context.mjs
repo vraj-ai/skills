@@ -2,12 +2,19 @@
 import { link, mkdir, open, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
-const projectRoot = path.resolve(process.argv[2] || process.cwd());
+const args = process.argv.slice(2);
+const projectRoot = path.resolve(args.find(arg => arg !== '--profiles') || process.cwd());
+const profileRule = args.includes('--profiles') ? `
+On each new request, use the task profiles in ship-record's
+\`references/profiles.md\`. Classify once and honor the user's choice before
+starting. Answer direct questions inline. Use \`/ship\` for delivery, \`/land\`
+for PR readiness, \`/snapshot\` to pause and \`/resume-work\` to continue.
+` : '';
 
 const agentsTemplate = `# Agent Instructions
 
 Read \`CONTEXT/architecture.md\` before changing project structure or durable decisions.
-
+${profileRule}
 <!-- setup-vskills fills in: build/test/lint commands, the verification skill,
 the tracker, and the ship / land / snapshot / resume-work workflow. -->
 `;

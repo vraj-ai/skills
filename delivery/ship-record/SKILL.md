@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.0.2
+version: 2.1.0
 description: Check, attest, and export the ship record every delivery skill shares. Reads the record at $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md, validates its fields, phases, and sizes, reports whether the recorded branch still points at the recorded head, and fails closed on a required-but-stale record. Use from ship, land, snapshot, and resume-work, or directly when a record looks stale.
 dependencies: []
 recommended: false
@@ -8,6 +8,10 @@ argument-hint: "[slug]"
 ---
 
 # Ship record
+
+The four delivery commands share [task profiles](references/profiles.md).
+Use the guide once per new request. Reading a record or running a checkpoint
+never starts a new task or grants permission to delegate.
 
 One reader and checker for the record `ship`, `land`, `snapshot`, and `resume-work` share. The format is [references/record.md](references/record.md). This skill owns that format and the checker; the delivery skills own the policy that decides what to do with the answer.
 

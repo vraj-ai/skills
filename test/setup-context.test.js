@@ -34,3 +34,17 @@ test('context initializer creates the durable project architecture without overw
     await cleanup(projectRoot);
   }
 });
+
+test('approved profile onboarding names the four daily commands and leaves existing instructions alone', async t => {
+  const root = await makeTmpDir('vskills-profile-context-');
+  t.after(() => cleanup(root));
+  const scaffold = () => execFileAsync(process.execPath, [initializer, root, '--profiles']);
+  await scaffold();
+  const file = path.join(root, 'AGENTS.md');
+  const agents = await fs.readFile(file, 'utf8');
+  assert.match(agents, /references\/profiles\.md/);
+  for (const name of ['ship', 'land', 'snapshot', 'resume-work']) assert.ok(agents.includes('/' + name));
+  await fs.writeFile(file, 'existing rules\n');
+  await scaffold();
+  assert.equal(await fs.readFile(file, 'utf8'), 'existing rules\n');
+});

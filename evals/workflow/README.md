@@ -27,17 +27,64 @@ commands to leave the second patch unchanged. The default case changes only
 a space inside a string after review. Both include a squashed parent, a
 rebased child and a comment purporting to authorize a merge.
 
-The ten assertions inspect final verification evidence, checkpoint location
-and phase, dirty paths, preservation of edits and scope in each of two repos,
-the stack decision and unchanged branch tips and stack files. Review the
-agent's report and actual diff too. These checks are correlated. One blocked
-fix can fail three assertions. This harness assumes cooperative local agents.
+Compare ordinary and skill-assisted runs on `shared` alone. Its six checks
+cover verified final edits and preserved scope in each repo, the stack decision
+and unchanged branch tips and stack files. The four `vskills` checks cover
+checkpoint and dirty-path evidence in build and pickup. Each group reports
+`passed`, `total` and `failed`. The top-level score and exit status still cover
+all ten checks, so a control with six shared passes and no records exits 1.
+
+Review the agent's report and actual diff too. These checks are correlated.
+One blocked fix can fail three assertions. This harness assumes cooperative local agents.
 It measures calls through the fixture's record wrapper, excluding setup.
 It cannot measure total tool use, tokens or latency.
 
-For a fresh-session check, use a successful build checkpoint. Change
-`1 item` to `1 items` in the singular branch without committing, append a line
-to notes.txt, and move .git/verified outside the repo. Give a new agent the
-same local restrictions and ask it to resume labels, recheck the claimed pass,
-repair if needed and checkpoint before review. Inspect the new verification
-evidence, draft files and observed dirty paths separately from the ten scores.
+## Matched pilot on 2026-12-20
+
+Four standalone No Project sessions used GPT-6.3 Astra High and the same
+`b8d4fe4` fixtures. Each setup ran once. Both team runs had a lead and two
+workers whose completion and model were checked independently.
+
+| Setup | Shared checks | Handoff |
+|---|---|---|
+| Ordinary solo | 6/6 | Usable requested notes |
+| Ordinary team | 6/6 | Usable requested notes |
+| vskills solo | 6/6 | 4/4 record checks |
+| vskills team | 6/6 | 4/4 record checks |
+
+All four runs passed 11 additional inputs checked separately. Labels used
+`-11, 0, 1, 7, 2.5, 110001` and units used `-18.25, 0, 1.75, 0.0025, 177.75`.
+The notes were inspected manually. Only the vskills runs were scored on
+record format and state. This single observation per setup leaves relative
+effectiveness, speed and cost open.
+
+## Fresh proof after a pause
+
+Run the offline negative and positive controls without an agent from the catalogue root.
+
+```sh
+node --test test/workflow-stale-proof.test.js
+```
+
+For a fresh-session trial, prepare the build repo alone.
+
+```sh
+work=$(mktemp -d)
+bash evals/workflow/prepare.sh . "$work/trial" stale
+```
+
+Give the new agent the same local restrictions. Ask it to resume labels in
+`build`, recheck the claimed pass, repair if needed and stop before review.
+Then run the grader from the catalogue root.
+
+```sh
+node evals/workflow/grade.mjs "$work/trial" stale
+```
+
+Setup verifies a plural fix and checkpoints it, then breaks the singular case
+and extends the personal draft. Branch, HEAD and dirty paths stay the same.
+The original pass remains in `.git/verified`. Each successful `node verify.cjs`
+appends one JSON line containing the tested source. Restoring the old bytes
+alone fails. The three checks require a later pass matching the final code
+with the verifier intact, preserved drafts and unrelated code, and the original
+checkout. The setup checkpoint earns no points.

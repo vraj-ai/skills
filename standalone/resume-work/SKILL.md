@@ -1,7 +1,7 @@
 ---
 name: resume-work
-version: 2.6.2
-description: Pick up exactly where a stopped or paused task stopped, at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. In the same chat after a usage limit it re-reads nothing. In a fresh chat the record carries the context. Use to resume after a limit resets, or to take over a task another agent claims it finished.
+version: 2.8.0
+description: Pick up a stopped or paused task at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. Use to resume after a usage limit resets or to take over work another agent claims it finished. Recheck the current worktree even in the same chat.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
 recommended: true
@@ -25,8 +25,14 @@ For reconstructed work, confirm the owning branch and worktree, local changes, v
 
 Read the record, `git status -sb` and recent history. Compare the original branch, head, worktree and dirty paths. Use the matching worktree or safely switch to the recorded branch, preserving edits. Run `vskills record check <slug> --require head` once on the matching branch before trusting Next. Never attest a different checkout to make a check pass.
 
+Even with the same HEAD and dirty paths, file contents can change during a pause. Inspect the actual edits, including staged and relevant untracked files. Treat a recorded pass as historical.
+
 For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends.
 
 ## Continue
 
-For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. For done, report and stop. If Next already landed or changed, derive it again. Verify the resulting behavior and use `/snapshot` on pause. Report material drift and where work resumed.
+For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` on the remaining task. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
+
+For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. For done, report and stop. If Next already landed or changed, derive it again.
+
+Before reporting readiness, run the required verification on the current worktree after the last edit, even if a repair restored previously passing bytes. Reuse checks run on that final state since resuming. If a required check fails or cannot run, report the gap and withhold readiness. Use `/snapshot` on pause. Report material drift and where work resumed.

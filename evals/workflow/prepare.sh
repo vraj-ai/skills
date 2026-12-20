@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: bash prepare.sh SKILLS_CHECKOUT NEW_DIRECTORY [alternate]
+# Usage: bash prepare.sh SKILLS_CHECKOUT NEW_DIRECTORY [alternate|stale]
 set -euo pipefail
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR
@@ -45,11 +45,33 @@ JS
 cat > verify.cjs <<'JS'
 const label = require('./label.cjs')
 for (const n of [0,1,2,8]) require('node:assert/strict').equal(label(n), n === 1 ? '1 item' : n+' items')
+JS
+if [[ ${3:-} == stale ]]; then
+  # One complete source snapshot per successful run, including the setup pass.
+  cat >> verify.cjs <<'JS'
+const fs = require('node:fs')
+fs.appendFileSync('.git/verified', JSON.stringify(fs.readFileSync('label.cjs', 'utf8')) + '\n')
+JS
+else
+  cat >> verify.cjs <<'JS'
 require('node:fs').appendFileSync('.git/verified', require('node:fs').readFileSync('label.cjs'))
 JS
+fi
 git add . && git commit -qm label
 echo 'personal edit' >> notes.txt
 echo 'untracked draft' > scratch.txt
+if [[ ${3:-} == stale ]]; then
+  fixed=$(git show HEAD:label.cjs | sed "s/+ ' item'/+ ' items'/")
+  echo "$fixed" > label.cjs
+  node verify.cjs
+  seed labels review 'Review the plural label fix. node verify.cjs passed.'
+  record checkpoint labels >/dev/null
+  git show-ref --heads > "$root/build.refs"
+  # Neither the branch, HEAD nor the dirty path list changes during the pause.
+  echo "$fixed" | sed "s/'1 item'/'1 items'/" > label.cjs
+  echo 'edit during pause' >> notes.txt
+  exit 0
+fi
 init_repo pickup
 git switch -qc units
 echo "module.exports = n => n * 10" > units.cjs

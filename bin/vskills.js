@@ -8,6 +8,7 @@ import { runInit } from '../src/commands/init.js';
 import { runUpdate } from '../src/commands/update.js';
 import { runList } from '../src/commands/list.js';
 import { runDoctor } from '../src/commands/doctor.js';
+import { runProfile } from '../src/commands/profile.js';
 import { runAdd } from '../src/commands/add.js';
 import { resolveShipRecordScript } from '../src/shiprecord.js';
 import { readConfig, writeConfig } from '../src/config.js';
@@ -34,6 +35,9 @@ Usage:
   vskills update --force <skill>  Overwrite a locally-modified (drifted) skill
   vskills list                    Show every skill and its local install status
   vskills doctor                  Check catalogue contents and configured links offline
+  vskills profile                 Show task routing preferences (default: ask)
+  vskills profile plan TASK [HOST]  Recommend a profile from JSON facts without dispatching
+  vskills profile set PREFS [HOST]  Save validated JSON preferences for this machine
   vskills record <args...>        Run the installed ship-record tool with these arguments
 
 Options:
@@ -138,6 +142,16 @@ export async function main(argv) {
   if (command === '-v' || command === '--version') {
     console.log(await version());
     return 0;
+  }
+
+  if (command === 'profile') {
+    try {
+      console.log(JSON.stringify(await runProfile(installRoot, rest), null, 2));
+      return 0;
+    } catch (error) {
+      console.error(`vskills profile: ${error.message}`);
+      return 1;
+    }
   }
 
   if (!['init', 'add', 'update', 'list', 'doctor', 'record'].includes(command)) {
