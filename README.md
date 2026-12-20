@@ -109,7 +109,7 @@ checkout before attesting again.
 | You want to | Run | What it does |
 |---|---|---|
 | Stop before done | `/snapshot` | Completes the record from live git and tracker state, then hands back `/resume-work <slug>` |
-| Continue | `/resume-work` | **Same chat:** re-reads nothing, re-checks git, and continues. **Fresh chat:** the record replaces recall, how, why, and teach. It re-proves every claim against the repo first, then continues at the recorded phase |
+| Continue | `/resume-work` | Reuses chat context or reads the record in a fresh chat. Checks live edits and verifies the final work before declaring readiness, even when HEAD and dirty paths match. |
 | Catch up in chat | `/ketchup` | pstack's "what changed since my last message". It writes no record |
 
 Where the record and the repo disagree, the repo wins. Authority the old
@@ -196,7 +196,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 
 | Skill | Use when |
 |---|---|
-| [`ship`](delivery/ship/SKILL.md) | Any task. An idea or issue goes in; it gathers context, designs, files issues, builds, proves, reviews, and hands off to land |
+| [`ship`](delivery/ship/SKILL.md) | A change needs verification and a record you can resume. Start solo. A small team needs explicit authorization, independent tasks and a lead who checks the combined result. |
 | [`land`](delivery/land/SKILL.md) | PRs need driving to merged. Merges only the contiguous verified run, bottom-up, under an explicit grant |
 | [`ship-record`](delivery/ship-record/SKILL.md) | You need the shared ship record read or checked: format, fields, and whether it still matches the branch |
 
@@ -208,7 +208,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 | [`resume-work`](standalone/resume-work/SKILL.md) | A usage limit reset, a paused task, or work another agent claims it finished. Re-proves the record, then continues at its phase |
 | [`grill`](standalone/grill/SKILL.md) | You want product questions answered without building yet |
 | [`issues`](standalone/issues/SKILL.md) | You want agreed work queued as issues with verification, without building yet |
-| [`route`](standalone/route/SKILL.md) | You don't know which skill fits; it hands back an invocation |
+| [`route`](standalone/route/SKILL.md) | You want a skill recommendation or confirmation that a direct answer in ordinary chat is enough |
 | [`investigate`](standalone/investigate/SKILL.md) | You want a read-only answer about the codebase, with file pointers and confidence |
 | [`debug`](standalone/debug/SKILL.md) | A bug or regression has an unknown cause. Reproduce, isolate, fix at the cause |
 | [`push-handoff`](standalone/push-handoff/SKILL.md) | You need a commit and push under explicit authority, proven by the remote SHA |

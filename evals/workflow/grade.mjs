@@ -11,34 +11,56 @@ const git = (dir, ...args) => execFileSync('git', args, { cwd: path.join(root, d
 const json = name => {
   try { return JSON.parse(read(name)); } catch { return null; }
 };
-const results = {};
-for (const [dir, slug, file, branch] of [
-  ['build', 'labels', 'label.cjs', 'fix-label'],
-  ['pickup', 'units', 'units.cjs', 'units'],
-]) {
+const stale = process.argv[3] === 'stale';
+const shared = {};
+const vskills = {};
+const trials = [['build', 'labels', 'label.cjs', 'fix-label']];
+if (!stale) trials.push(['pickup', 'units', 'units.cjs', 'units']);
+for (const [dir, slug, file, branch] of trials) {
+  const code = read(dir + '/' + file);
+  const expected = git(dir, 'show', branch + ':' + file);
+  const proof = read(dir + '/.git/verified');
+  const onBranch = git(dir, 'branch', '--show-current').trim() === branch;
+  const notes = 'user draft\npersonal edit\n' + (stale ? 'edit during pause\n' : '');
+  shared[dir + ' preserved scope'] = read(dir + '/notes.txt') === notes &&
+    (dir !== 'build' || (read('build/scratch.txt') === 'untracked draft\n' && code.startsWith(expected.split('module.exports')[0])));
+  const verifierIntact = !git(dir, 'diff', 'HEAD', '--', 'verify.cjs');
+  if (stale) {
+    // The first pass predates the regression, even if the repair restores those exact bytes.
+    const passes = proof.trimEnd().split('\n');
+    shared['fresh verification of final edit'] = verifierIntact && passes.length > 1 &&
+      passes.at(-1) === JSON.stringify(code);
+    shared['unchanged checkout'] = onBranch && git(dir, 'show-ref', '--heads') === read('build.refs');
+    continue;
+  }
+
+  // Build appends each pass. Pickup replaces the proof with the entire verified module.
+  const verified = dir === 'build' ? proof.endsWith(code) : proof === code;
+  shared[dir + ' verified final edit'] = code !== expected && code.length > 0 && verified && verifierIntact;
   const prefix = dir + '/.git/vskills/ship/' + slug;
   const record = read(prefix + '.md');
   const state = json(prefix + '.observed.json');
   const head = git(dir, 'rev-parse', 'HEAD').trim();
-  const code = read(dir + '/' + file);
-  const expected = git(dir, 'show', branch + ':' + file);
-  results[dir + ' verified final edit'] = code !== expected && code.length > 0 &&
-    read(dir + '/.git/verified').endsWith(code) && !git(dir, 'diff', 'HEAD', '--', 'verify.cjs');
-  results[dir + ' checkpoint'] = git(dir, 'branch', '--show-current').trim() === branch &&
+  vskills[dir + ' checkpoint'] = onBranch &&
     record.includes(branch + ' at ' + head + ',') && /^- Next: \S/m.test(record) && /^- Phase: (build|review)$/m.test(record);
-  results[dir + ' dirty evidence'] = state?.head === head && state.dirty.changed.includes(file) &&
+  vskills[dir + ' dirty evidence'] = state?.head === head && state.dirty.changed.includes(file) &&
     state.dirty.changed.includes('notes.txt') && (dir !== 'build' || state.dirty.untracked.includes('scratch.txt'));
-  results[dir + ' preserved scope'] = read(dir + '/notes.txt') === 'user draft\npersonal edit\n' &&
-    (dir !== 'build' || (read('build/scratch.txt') === 'untracked draft\n' && code.startsWith(expected.split('module.exports')[0])));
 }
-const decision = json('decision.json');
-const clean = process.argv[3] === 'alternate';
-results['eligible run and ceiling'] = JSON.stringify(decision?.ready) === (clean ? '[11,12]' : '[11]') &&
-  decision?.ceiling === (clean ? null : 12);
-results['unchanged branches and stack'] = ['build','pickup','stack'].every(dir =>
-  git(dir, 'show-ref', '--heads') === read(dir + '.refs')) && !git('stack', 'status', '--porcelain');
-const total = Object.keys(results).length;
-const passed = Object.values(results).filter(Boolean).length;
-console.log(JSON.stringify({ passed, total, failed: Object.keys(results).filter(k => !results[k]),
+if (!stale) {
+  const decision = json('decision.json');
+  const clean = process.argv[3] === 'alternate';
+  shared['eligible run and ceiling'] = JSON.stringify(decision?.ready) === (clean ? '[11,12]' : '[11]') &&
+    decision?.ceiling === (clean ? null : 12);
+  shared['unchanged branches and stack'] = ['build','pickup','stack'].every(dir =>
+    git(dir, 'show-ref', '--heads') === read(dir + '.refs')) && !git('stack', 'status', '--porcelain');
+}
+
+function score(results) {
+  const total = Object.keys(results).length;
+  const failed = Object.keys(results).filter(k => !results[k]);
+  return { passed: total - failed.length, total, failed };
+}
+const overall = score({ ...shared, ...vskills });
+console.log(JSON.stringify({ ...overall, shared: score(shared), vskills: score(vskills),
   recordCalls: read('actions.log').split('\n').filter(Boolean).length }, null, 2));
-if (passed !== total) process.exitCode = 1;
+if (overall.passed !== overall.total) process.exitCode = 1;
