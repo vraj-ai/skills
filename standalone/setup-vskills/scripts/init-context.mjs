@@ -16,7 +16,9 @@ const agentsTemplate = `# Agent Instructions
 Read \`CONTEXT/architecture.md\` before changing project structure or durable decisions.
 ${profileRule}
 <!-- setup-vskills fills in: build/test/lint commands, the verification skill,
-the tracker, and the ship / land / snapshot / resume-work workflow. -->
+the tracker, and repo-specific rules. For the ship / land / snapshot /
+resume-work workflow and the current frontier model roster, use the installed
+vskills skills (ship-record references/models.md). -->
 `;
 
 const architectureTemplate = `# Architecture Context

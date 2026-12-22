@@ -1,6 +1,6 @@
 ---
 name: land
-version: 2.1.0
+version: 2.2.0
 description: Drive open PRs to merged. Re-establish each PR's real state, resolve review threads, conflicts, failing checks, and CI failures under a bounded repair budget, land only the contiguous verified run bottom-up through the project's forge, watch until the checks pass and each merge lands, and stop at the ceiling. Use when a PR or a stack exists and the task is to get it merged, babysit it to merge-ready, or land it overnight or by morning.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
@@ -13,7 +13,7 @@ Drive open PRs to merge-ready. Merge, retarget and force-push each require an ex
 
 ## Work bottom-up
 
-For a new request use ship-record's `references/profiles.md` and `vskills profile plan` with kind `land`. Ask when unset. Reuse a current task choice from ship. Keep the merge sequence with one lead even when an authorized reviewer checks the patch.
+For a new request use ship-record's `references/profiles.md` and `vskills profile plan` with kind `land`. Ask when unset. Reuse a current task choice from ship. Keep the merge sequence with one lead even when an authorized reviewer checks the patch. Parallel workers feed that lead; only the lead opens or stacks PRs, and land merges the lead's stack bottom-up. A PR opened by a parallel worker joins the lead's stack or is superseded before landing.
 
 Read live PR state, dependencies, base and head SHAs, conflicts, review threads and required checks. Compare against Git and the independent review source. Use the existing ship record or create one per ship-record's references/record.md. Set Phase to land. Resume by reading live state again.
 

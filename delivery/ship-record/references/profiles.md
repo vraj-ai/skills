@@ -1,6 +1,7 @@
 # Choose how to work
 
-The lead classifies each new request, including ordinary questions. Run this
+The lead classifies each new request, including ordinary questions. A solo
+Small delivery may skip this plan and the ship record; see `/ship`. Run this
 once across skill transitions. Reconsider before expanding scope or adding
 agents. A worker stays within its assignment and never delegates.
 
