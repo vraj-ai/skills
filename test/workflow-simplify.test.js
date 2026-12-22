@@ -71,5 +71,7 @@ test('the Small fast path reaches readiness without a record', async () => {
   const ship = await readSkill('ship', 'SKILL.md');
   const land = await readSkill('land', 'SKILL.md');
   assert.match(ship, /readiness check inline and still creates no record/);
-  assert.match(land, /For readiness only on a single PR from a solo Small fix with no record, skip creating one/);
+  assert.match(land, /For readiness only on a single PR from a solo Small fix with no record, create none/);
+  assert.match(land, /verdict compare --pr <n>/);
+  assert.match(land, /merge only on a stored `verdict check`/);
 });
