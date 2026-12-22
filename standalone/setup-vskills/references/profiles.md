@@ -23,9 +23,9 @@ IDs to use for worker, reviewer and advisor, the maximum **total children**
 including review, and whether to use high effort for difficult assignments.
 The same advisor model may serve in two independent contexts. A council
 needs two slots, D needs at least two, and E needs at least three. Keep the
-current lead. Example combinations such as Grok 4.7 with an Opus 5.6 reviewer
-or DeepSeek V4.1 Flash 1214 workers depend on real access. Never substitute a
-model. Live frontier leads also include Sonnet 5.6, Gemini 4 Neon, and SWE 2.1.
+current lead. The current frontier models are listed once in ship-record's
+`references/models.md` in the install root. Combinations depend on real
+access. Never substitute a model.
 
 Preview the proposed machine-wide `profile` key in the install root's
 `.vskills-config.json`. After approval use the same trusted CLI as setup.

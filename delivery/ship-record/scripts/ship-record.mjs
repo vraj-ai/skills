@@ -7,6 +7,7 @@
 //   node ship-record.mjs <slug>             # one record, whatever its phase
 //   node ship-record.mjs verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>
 //   node ship-record.mjs verdict check <slug> --pr N --base <live-base> --head <live-head>
+//   node ship-record.mjs verdict compare --pr N --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>
 //   node ship-record.mjs checkpoint <slug>
 //   node ship-record.mjs attest <slug>
 //   node ship-record.mjs check <slug> [--require head]
@@ -306,7 +307,30 @@ function observeCommand(argv) {
   return 0;
 }
 
+// Read-only approval check for a PR that has no ship record (a solo Small
+// fast-path fix). The reviewed revisions come straight from the independent
+// review on the forge. It stores nothing and never authorizes a merge.
+function verdictCompare(rest) {
+  if (rest.length > 0 && !rest[0].startsWith('--')) {
+    throw new VerdictError('verdict compare takes no record name; pass only options', 2);
+  }
+  const options = parseOptions(rest);
+  const pr = Number(requireOption(options, 'pr'));
+  if (!Number.isInteger(pr) || pr <= 0) throw new VerdictError('--pr must be a pull request number', 2);
+  const reviewer = formatReviewer(parseReviewer(requireOption(options, 'by')));
+  const reviewed = patchId(process.cwd(), requireOption(options, 'reviewed-base'), requireOption(options, 'at'));
+  const verdict = { pr, by: reviewer, at: reviewed.head, base: reviewed.base, patchId: reviewed.patchId };
+  const result = judge(process.cwd(), verdict, requireOption(options, 'base'), requireOption(options, 'head'));
+  if (result.state !== 'current') {
+    console.log(`pr=#${pr}  verdict=${result.state}  ${result.detail ?? ''}`.trim());
+    return 3;
+  }
+  console.log(`pr=#${pr}  verdict=current  by=${reviewer}  patch-id=${verdict.patchId}  (read-only, no record)`);
+  return 0;
+}
+
 function verdictCommand(argv) {
+  if (argv[0] === 'compare') return verdictCompare(argv.slice(1));
   const [action, rawSlug, ...rest] = argv;
   const dir = recordDir();
   const { slug } = recordPath(dir, rawSlug);
@@ -525,6 +549,7 @@ function main(argv) {
     console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head]');
     console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
     console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
+    console.log('verdict compare --pr N --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>');
     return 0;
   }
   return listingCommand(argv[0]);

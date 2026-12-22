@@ -12,8 +12,8 @@
 <h3 align="center">One skill from idea to merged. <code>/ship</code>, then <code>/land</code>.</h3>
 
 Coding agents are fast. They are also confident, forgetful, and happy to grade
-their own homework. Frontier models — Opus 5.6, Sonnet 5.6, Gemini 4 Neon,
-DeepSeek V4.1 Flash 1214, SWE 2.1, and Grok 4.7 — can carry an ambitious task
+their own homework. The current [frontier models](delivery/ship-record/references/models.md)
+can carry an ambitious task
 from issue to a verified pull request, including an authorized swarm when the
 work splits into independent lanes. vskills still requires evidence-based
 routing, real verification, independent review, and `/land` before merge.
@@ -128,7 +128,9 @@ which behavior needs proof. An internal import alone adds no extra steps.
 
 ### The ship record
 
-Each run keeps a local record at
+Medium and Feature runs, multi-PR stacks, and any task paused with
+`/snapshot` keep a local record. A solo **small** fix may skip it: change,
+verify, and open the ready-to-review PR. The record lives at
 
 ```
 $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md

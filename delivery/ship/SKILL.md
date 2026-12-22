@@ -1,6 +1,6 @@
 ---
 name: ship
-version: 5.2.0
+version: 5.3.0
 description: Find or pick up the next ready issue, build a feature, implement a ticket or execute a task end to end and open a verified PR. Use for a small typo, a contained file change, a public API change or a design fork. Work out the design when needed, build with poteto-mode where useful, then hand off to land.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
@@ -13,7 +13,7 @@ Deliver the requested change up to the authorized endpoint, normally an open PR.
 
 ## Start
 
-For each new task use ship-record's `references/profiles.md` and `vskills profile plan` before execution. Classify once. With no saved preference explain the recommendation, offer feasible choices and wait for the user's decision. Honor an explicit choice already made for this task. Answer a one-off question directly under A. For delivery keep a resumable record under every profile.
+Size the work first (below). A Small task that stays solo skips `vskills profile plan` and the ship record: make the change, run the repo's `verify-<app>`, and open a ready-to-review PR, then check that PR's readiness inline with `/land`'s checks without creating a record. For every other new task use ship-record's `references/profiles.md` and `vskills profile plan` before execution. Classify once. With no saved preference explain the recommendation, offer feasible choices and wait for the user's decision. Honor an explicit choice already made for this task. Answer a one-off question directly under A. Medium and Feature delivery, multi-PR stacks, and any task paused with `/snapshot` keep a resumable record.
 
 Read AGENTS.md and the tracker pointer. Use the user's reference first. Otherwise check the ready queue by priority, dependencies, comments, owners and linked PRs. A request to find work returns the queue and stops. Reuse existing work. For a matching open `vskills record`, continue with `/resume-work`.
 
@@ -25,7 +25,7 @@ Size by the behavior at risk. State the size and the reason briefly.
 - **Medium** for one verifiable unit with real logic and a clear design. Trace affected callers and build inline.
 - **Feature** for unresolved design, several units, or material changes to contracts, permissions, persistent data, concurrency, retries or provider behavior. Name the risk and test it. An internal import alone adds no extra steps.
 
-Start a minimal record in `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md` using ship-record's references/record.md. Set Phase, Size, Updated (initially pending) and a concrete Next. Run `vskills record checkpoint <slug>` on creation and when the phase or next action changes. Require exit 0. Raise Size if scope grows. Build and proof share the build phase.
+Unless the Small fast path applies, start a minimal record in `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md` using ship-record's references/record.md. Set Phase, Size, Updated (initially pending) and a concrete Next. Run `vskills record checkpoint <slug>` on creation and when the phase or next action changes. Require exit 0. Raise Size if scope grows; a Small task that grows or joins a stack starts its record then. Build and proof share the build phase.
 
 ## Resolve uncertainty
 
@@ -43,7 +43,7 @@ Reproduce defects first where feasible. Make the smallest complete change. Leave
 
 For complex work use the relevant Feature or Bug-fix guidance from `/poteto-mode` inside this skill. Keep coupled changes together, even across modules.
 
-Follow the selected profile. Use advisors for design questions and independent reviewers for the patch. A swarm requires explicit user authorization and independent assignments. Give each worker a bounded task, exclusive ownership of its edits, an acceptance test and evidence to return. Respect model, effort and concurrency limits. The lead integrates and checks the combined result.
+Follow the selected profile. Use advisors for design questions and independent reviewers for the patch. A swarm requires explicit user authorization and independent assignments. Give each worker a bounded task, exclusive ownership of its edits, an acceptance test and evidence to return. Respect model, effort and concurrency limits. The lead integrates and checks the combined result. Parallel subagents and threads do research, review, or disjoint worktree edits that feed the one lead. Only that lead opens or stacks PRs, so parallel PRs never compete on merge; `/land` then merges the lead's stack bottom-up.
 
 Run focused checks and the issue and repo verification after the last edit. Use `verify-<app>` on the actual surface, including setup, evidence and cleanup. Report missing coverage and pre-existing failures. Offer `/create-verification-skill` for a missing user-facing harness. Inconclusive evidence cannot pass.
 
@@ -55,4 +55,4 @@ Get independent review for nontrivial changes from a configured reviewer, PR bot
 
 Within authority, commit, push a named branch and open or update the PR with intent, changed contracts, evidence, risks and applicable `Closes #N`. Run `/maintain-verification-skill` separately for changed user-facing behavior or harness drift. Never infer deployment, merge or extra messaging authority.
 
-Respect a requested earlier stop. Otherwise hand PRs to `/land` for readiness. Report the PR and SHA, verification, review, remaining action and record path. When paused use `/snapshot`. For a blocker set Phase to blocked, name it in Open and put the unblocking action in Next.
+Respect a requested earlier stop. Otherwise hand PRs to `/land` for readiness. A solo Small fix that stayed on the fast path gets that readiness check inline and still creates no record; `/land` creates the record only when asked to merge or watch it. Report the PR and SHA, verification, review, remaining action and record path. When paused use `/snapshot`. For a blocker set Phase to blocked, name it in Open and put the unblocking action in Next.

@@ -260,3 +260,29 @@ test('large binary reviews are bounded by changed paths and detect a replacement
     await cleanup(repo);
   }
 });
+
+test('verdict compare checks an approval read-only without any record', async () => {
+  const { repo, git, dir } = await makeRepo();
+  try {
+    await fs.rm(path.join(dir, 'job.md'));
+    const reviewed = git('rev-parse', 'HEAD');
+    const base = git('rev-parse', 'main');
+    const ok = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'bot:reviewer', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', reviewed);
+    assert.equal(ok.code, 0, ok.stderr);
+    assert.match(ok.stdout, /verdict=current/);
+    await assert.rejects(fs.access(path.join(dir, 'job.md')), 'compare writes no record');
+
+    await fs.writeFile(path.join(repo, 'app.js'), 'export const one = 1;\nexport const two = 3;\n');
+    git('commit', '-qam', 'changed');
+    const stale = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'bot:reviewer', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', 'HEAD');
+    assert.equal(stale.code, 3);
+    assert.match(stale.stdout, /verdict=stale/);
+
+    const self = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'agent:self', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', reviewed);
+    assert.equal(self.code, 2);
+    const slug = await run(repo, 'verdict', 'compare', 'job', '--pr', '7');
+    assert.equal(slug.code, 2);
+  } finally {
+    await cleanup(repo);
+  }
+});

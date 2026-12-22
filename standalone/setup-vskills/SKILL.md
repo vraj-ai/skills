@@ -1,7 +1,8 @@
 ---
 name: setup-vskills
-version: 3.1.1
+version: 3.2.0
 description: Set up vskills on a machine or project, choose task profiles and model preferences, update installed skills and packs, check installation health, or repair missing harness links. Use for first installs, vskills doctor, onboarding a repo, and setup-pstack model routing.
+dependencies: [ship-record]
 recommended: true
 argument-hint: "[check | install | update | project | profiles] [scope]"
 ---
