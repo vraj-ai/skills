@@ -12,8 +12,13 @@
 <h3 align="center">One skill from idea to merged. <code>/ship</code>, then <code>/land</code>.</h3>
 
 Coding agents are fast. They are also confident, forgetful, and happy to grade
-their own homework. vskills wraps them in the process a senior engineer would
-run anyway, and packs it into one command:
+their own homework. Frontier models — Opus 5.6, Sonnet 5.6, Gemini 4 Neon,
+DeepSeek V4.1 Flash 1214, SWE 2.1, and Grok 4.7 — can carry an ambitious task
+from issue to a verified pull request, including an authorized swarm when the
+work splits into independent lanes. vskills still requires evidence-based
+routing, real verification, independent review, and `/land` before merge.
+Open PRs ready for review. Self-merge stays off. vskills wraps them in the
+process a senior engineer would run anyway, and packs it into one command:
 
 ```
 /ship add per-key rate limits to the public API
@@ -23,8 +28,8 @@ run anyway, and packs it into one command:
 A feature gets the whole treatment: it reads what was tried before, explains
 the plan to you, settles the design, files the issues, builds them, proves them
 on the real surface, and gets a reviewer that didn't write the code to sign
-off. Then it hands the PRs to `/land`, which merges them in order and only when
-you've said it may.
+off. Then it hands the ready-to-review PRs to `/land`, which merges them in
+order and only when you've said it may.
 
 If you hit a usage limit halfway, `/resume-work` continues at the exact phase it
 stopped.
@@ -89,7 +94,9 @@ child limit you approve. Existing independent review requirements still apply.
 The [matched pilot](evals/workflow/README.md) found the same shared outcomes
 for solo and two-worker runs on two small edits. Larger teams, councils and
 model choices are heuristics. Even a large change can need just one owner
-when the edits depend on each other.
+when the edits depend on each other. Profiles D and E are authorized swarms:
+the user grants them, each worker gets a bounded assignment, and the lead
+verifies the combined result.
 
 Setup can add a rule to your always-loaded instructions with approval so
 ordinary requests get classified too. Without that rule, use the commands
@@ -428,7 +435,8 @@ when one is missing.
 ## Contributing
 
 Prove a change before calling it done. This is what the project-local
-`.cursor/skills/verify-skills` skill runs, and a model's verdict is not a pass:
+`.cursor/skills/verify-skills` skill runs, and a model's verdict is not a pass.
+Open a ready-to-review PR. Self-merge stays off.
 
 ```bash
 node scripts/validate-skills.mjs && npm test
