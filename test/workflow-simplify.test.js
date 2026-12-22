@@ -58,3 +58,18 @@ test('the scaffolded AGENTS.md points at vskills and carries no model list', asy
   assert.match(agents, /ship-record references\/models\.md/);
   assert.doesNotMatch(agents, /Opus|Sonnet|Gemini|DeepSeek|Grok/);
 });
+
+test('a selective setup-vskills install also installs the roster with ship-record', async t => {
+  const home = await makeTmpDir('vskills-setup-only-');
+  t.after(() => cleanup(home));
+  const bin = path.resolve(__dirname, '..', 'bin', 'vskills.js');
+  await execFileAsync(process.execPath, [bin, 'init', '--only', 'setup-vskills'], { env: { ...process.env, HOME: home, USERPROFILE: home } });
+  await fs.access(path.join(home, '.agents', 'skills', 'ship-record', 'references', 'models.md'));
+});
+
+test('the Small fast path reaches readiness without a record', async () => {
+  const ship = await readSkill('ship', 'SKILL.md');
+  const land = await readSkill('land', 'SKILL.md');
+  assert.match(ship, /readiness check inline and still creates no record/);
+  assert.match(land, /For readiness only on a single PR from a solo Small fix with no record, skip creating one/);
+});

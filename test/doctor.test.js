@@ -52,7 +52,7 @@ test('doctor finds broken links and drift that updating must leave alone', async
   await fs.unlink(missing);
   const before = cli('doctor');
   assert.equal(before.status, 1);
-  assert.match(before.output, /4\/6 links, 3 issues/);
+  assert.match(before.output, /6\/8 links, 3 issues/);
   assert.match(before.output, /grill: locally modified/);
   assert.match(before.output, /setup-vskills: conflicts/);
   assert.match(before.output, /test-tps: missing or broken/);
@@ -60,7 +60,7 @@ test('doctor finds broken links and drift that updating must leave alone', async
   assert.equal(cli('update').status, 0);
   const after = cli('doctor');
   assert.equal(after.status, 1);
-  assert.match(after.output, /5\/6 links, 2 issues/);
+  assert.match(after.output, /7\/8 links, 2 issues/);
   assert.match(await fs.readFile(local, 'utf8'), /user edit$/);
   assert.equal(await fs.readFile(path.join(foreign, 'SKILL.md'), 'utf8'), 'private');
 });

@@ -13,7 +13,7 @@ Deliver the requested change up to the authorized endpoint, normally an open PR.
 
 ## Start
 
-Size the work first (below). A Small task that stays solo skips `vskills profile plan` and the ship record: make the change, run the repo's `verify-<app>`, and open a ready-to-review PR. For every other new task use ship-record's `references/profiles.md` and `vskills profile plan` before execution. Classify once. With no saved preference explain the recommendation, offer feasible choices and wait for the user's decision. Honor an explicit choice already made for this task. Answer a one-off question directly under A. Medium and Feature delivery, multi-PR stacks, and any task paused with `/snapshot` keep a resumable record.
+Size the work first (below). A Small task that stays solo skips `vskills profile plan` and the ship record: make the change, run the repo's `verify-<app>`, and open a ready-to-review PR, then check that PR's readiness inline with `/land`'s checks without creating a record. For every other new task use ship-record's `references/profiles.md` and `vskills profile plan` before execution. Classify once. With no saved preference explain the recommendation, offer feasible choices and wait for the user's decision. Honor an explicit choice already made for this task. Answer a one-off question directly under A. Medium and Feature delivery, multi-PR stacks, and any task paused with `/snapshot` keep a resumable record.
 
 Read AGENTS.md and the tracker pointer. Use the user's reference first. Otherwise check the ready queue by priority, dependencies, comments, owners and linked PRs. A request to find work returns the queue and stops. Reuse existing work. For a matching open `vskills record`, continue with `/resume-work`.
 
@@ -55,4 +55,4 @@ Get independent review for nontrivial changes from a configured reviewer, PR bot
 
 Within authority, commit, push a named branch and open or update the PR with intent, changed contracts, evidence, risks and applicable `Closes #N`. Run `/maintain-verification-skill` separately for changed user-facing behavior or harness drift. Never infer deployment, merge or extra messaging authority.
 
-Respect a requested earlier stop. Otherwise hand PRs to `/land` for readiness. Report the PR and SHA, verification, review, remaining action and record path. When paused use `/snapshot`. For a blocker set Phase to blocked, name it in Open and put the unblocking action in Next.
+Respect a requested earlier stop. Otherwise hand PRs to `/land` for readiness. A solo Small fix that stayed on the fast path gets that readiness check inline and still creates no record; `/land` creates the record only when asked to merge or watch it. Report the PR and SHA, verification, review, remaining action and record path. When paused use `/snapshot`. For a blocker set Phase to blocked, name it in Open and put the unblocking action in Next.

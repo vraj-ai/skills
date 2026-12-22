@@ -15,7 +15,7 @@ Drive open PRs to merge-ready. Merge, retarget and force-push each require an ex
 
 For a new request use ship-record's `references/profiles.md` and `vskills profile plan` with kind `land`. Ask when unset. Reuse a current task choice from ship. Keep the merge sequence with one lead even when an authorized reviewer checks the patch. Parallel workers feed that lead; only the lead opens or stacks PRs, and land merges the lead's stack bottom-up. A PR opened by a parallel worker joins the lead's stack or is superseded before landing.
 
-Read live PR state, dependencies, base and head SHAs, conflicts, review threads and required checks. Compare against Git and the independent review source. Use the existing ship record or create one per ship-record's references/record.md. Set Phase to land. Resume by reading live state again.
+Read live PR state, dependencies, base and head SHAs, conflicts, review threads and required checks. Compare against Git and the independent review source. Use the existing ship record or create one per ship-record's references/record.md. For readiness only on a single PR from a solo Small fix with no record, skip creating one; create it before any merge, watch, stack or repair. Set Phase to land. Resume by reading live state again.
 
 Starting at the lowest unmerged PR, evaluate one layer at a time. Only the contiguous verified run is eligible. Stop at the first gap (the ceiling). Leave that layer and everything above untouched when authority or review is missing.
 
