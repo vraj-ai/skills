@@ -1,6 +1,6 @@
 ---
 name: setup-vskills
-version: 3.2.0
+version: 3.3.0
 description: Set up vskills on a machine or project, choose task profiles and model preferences, update installed skills and packs, check installation health, or repair missing harness links. Use for first installs, vskills doctor, onboarding a repo, and setup-pstack model routing.
 dependencies: [ship-record]
 recommended: true
@@ -28,7 +28,7 @@ Offer [task profiles](references/profiles.md) and ask whether to choose each tim
 
 Use Node 18+ and one trusted CLI throughout. Prefer the requested build. From a trusted catalogue checkout use `node bin/vskills.js` in place of `vskills`. Otherwise check the command path and `vskills --version`. For an offline check use an existing CLI or inspect files directly. For a registry install use `npx @vskills/cli@latest` or install the CLI globally if requested. An update copies the running CLI's bundled catalogue. Check the source before replacing a newer or pinned build.
 
-The install root is `~/.agents/skills`. Inspect its `.vskills-config.json` (selection and absolute target directories) and `.vskills-manifest.json` (managed copies). Run `vskills doctor`. It checks selected skills, dependencies, content and every configured link offline. If packs are in scope, [check their links separately](references/packs.md). Stop here for status.
+The install root is `~/.agents/skills`. Inspect its `.vskills-config.json` (selection and absolute target directories) and `.vskills-manifest.json` (managed copies). Run `vskills doctor`. It checks selected skills, dependencies, content and every configured link. An installed CLI also compares itself with `main`. If the summary says `source: differs from main`, the machine is behind even with 0 issues. `--offline` skips that comparison. If packs are in scope, [check their links separately](references/packs.md). Stop here for status.
 
 If doctor is unavailable, use `vskills list`, compare installed files with the intended source and resolve each expected target link to its managed directory. List alone can miss stale content and broken links. Report any unverified scope.
 

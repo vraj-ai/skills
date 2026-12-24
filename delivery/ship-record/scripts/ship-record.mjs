@@ -5,6 +5,7 @@
 //
 //   node ship-record.mjs                    # every open record (any phase but done)
 //   node ship-record.mjs <slug>             # one record, whatever its phase
+//   node ship-record.mjs reconcile [slug] [--dry-run]   # close land records whose PRs merged
 //   node ship-record.mjs verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>
 //   node ship-record.mjs verdict check <slug> --pr N --base <live-base> --head <live-head>
 //   node ship-record.mjs verdict compare --pr N --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>
@@ -25,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { VerdictError, formatReviewer, judge, parseReviewer, patchId } from './lib/verdict.mjs';
+import { createLookup, reconcile } from './lib/reconcile.mjs';
 import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
 
 const PHASES = ['context', 'design', 'issues', 'build', 'review', 'land', 'done', 'blocked'];
@@ -480,6 +482,63 @@ function handoffCommand(argv) {
   throw new VerdictError(`unknown handoff action "${action}" (expected export or import)`, 2);
 }
 
+// Asks the forge which land-phase records are finished, and closes those only.
+function reconcileCommand(argv) {
+  const dryRun = argv.includes('--dry-run');
+  const names = argv.filter((arg) => arg !== '--dry-run');
+  if (names.length > 1 || names.some((arg) => arg.startsWith('--'))) {
+    throw new VerdictError('usage: reconcile [slug] [--dry-run]', 2);
+  }
+  const dir = recordDir();
+  const { slug } = recordPath(dir, names[0]);
+  let slugs;
+  try {
+    slugs = slug ? [slug] : readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+  } catch {
+    slugs = [];
+  }
+  const landing = [];
+  for (const name of slugs) {
+    const { file, text } = readRecord(dir, name);
+    const { record, problems } = parseRecord(text);
+    if (record.phase === 'land' && !problems.length) landing.push({ name, file, text, record });
+    else if (slug) console.log(`${name}  skipped  ${problems.join('; ') || `phase is ${record.phase}, not land`}`);
+  }
+  if (!landing.length) {
+    if (!slug) console.log('no records waiting in land');
+    return 0;
+  }
+
+  const lookup = createLookup();
+  let repo;
+  try {
+    repo = lookup.repo();
+  } catch {
+    throw new VerdictError('reconcile needs the gh CLI, signed in, and a GitHub remote', 1);
+  }
+  let failed = false;
+  for (const { name, file, text, record } of landing) {
+    const result = reconcile(text, record, repo, lookup);
+    if (result.close) {
+      // The lookups take seconds; another session may have saved new work since.
+      if (readRecord(dir, name).text !== text) {
+        console.log(`${name}  open  the record changed during the lookup; run reconcile again`);
+        continue;
+      }
+      if (!dryRun) {
+        writeAtomic(file, text
+          .replace(/^- Phase:.*$/m, '- Phase: done')
+          .replace(/^- Next:.*$/m, () => `- Next: ${result.next}`));
+      }
+      console.log(`${name}  ${dryRun ? 'would close' : 'closed'}  ${result.next}`);
+    } else {
+      failed ||= Boolean(result.failed);
+      console.log(`${name}  open  ${result.reason}`);
+    }
+  }
+  return failed ? 1 : 0;
+}
+
 function listingCommand(rawSlug) {
   const dir = recordDir();
   const { slug } = recordPath(dir, rawSlug);
@@ -518,6 +577,9 @@ function main(argv) {
   if (argv[0] === 'verdict') {
     return verdictCommand(argv.slice(1));
   }
+  if (argv[0] === 'reconcile') {
+    return reconcileCommand(argv.slice(1));
+  }
   if (argv[0] === 'handoff') {
     return handoffCommand(argv.slice(1));
   }
@@ -547,6 +609,7 @@ function main(argv) {
   }
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head]');
+    console.log('reconcile [slug] [--dry-run]');
     console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
     console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
     console.log('verdict compare --pr N --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>');

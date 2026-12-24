@@ -336,14 +336,19 @@ npx @vskills/cli init --recommended      # exactly the recommended set, dropping
 npx @vskills/cli init --all              # install every skill
 npx @vskills/cli init --only ship,land   # install exactly these skills
 npx @vskills/cli list                    # what is installed, what has drifted
-vskills doctor                           # offline check of this CLI’s catalogue and links
+vskills doctor                           # check skills and links, and compare this CLI with main
+vskills doctor --project                 # find this repo's verify-* skill, even if unmerged
+vskills record reconcile                 # close records whose PRs have merged
 npx @vskills/cli add <skill>             # one skill plus its dependencies
 npx @vskills/cli update [skill...]       # refresh, skipping your local edits
 ```
 
 `vskills doctor` checks selected skills and their dependencies against the
 manifest and the running CLI's files. It resolves every configured target
-link and exits nonzero for issues. It never installs, repairs or fetches.
+link and exits nonzero for issues. It never installs or repairs. An installed
+CLI also compares its files with `main` on GitHub and ends its summary with
+`source: matches main` or the names that differ. That result does not change
+the exit code. Use `--offline` to skip it.
 Use `node bin/vskills.js doctor` from this checkout to check against local
 source. A clean result covers the configured catalogue paths. Check third-party
 packs separately.

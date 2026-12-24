@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.2.0
+version: 2.3.0
 description: Check, attest, and export the ship record every delivery skill shares. Reads the record at $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md, validates its fields, phases, and sizes, reports whether the recorded branch still points at the recorded head, and fails closed on a required-but-stale record. Use from ship, land, snapshot, and resume-work, or directly when a record looks stale.
 dependencies: []
 recommended: false
@@ -33,6 +33,10 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 - Create the directory and record per [references/record.md](references/record.md). Start Updated as `pending`. Run `vskills record checkpoint <slug>` to attest from Git, observe dirty and upstream state, and check the result. Require exit 0.
 - On resume inspect the existing claim first. A listing reports the recorded branch even in another worktree. `vskills record check <slug> --require head` also requires the current branch and tip to match. Exit 3 means drift, 1 invalid or missing data, 2 usage or tool failure. Never overwrite evidence to make a check pass.
 - `observe` alone writes `<slug>.observed.json` without editing the record. See [optional hooks](references/hooks.md). `attest` updates Updated and Peak without capturing dirty state.
+
+## Reconcile
+
+`vskills record reconcile [slug] [--dry-run]` asks GitHub about records in `land` and marks one done only when every PR it mentions has merged into the default branch and the branch holds no later commit or edit. Everything else stays open with the reason. It changes local records only and needs a signed-in `gh`. Exit 1 means a lookup failed.
 
 ## Verdicts
 
