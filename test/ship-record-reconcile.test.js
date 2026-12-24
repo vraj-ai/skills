@@ -23,9 +23,9 @@ test('reconcile closes only records whose whole work has merged', { skip: proces
   const recorded = commit('recorded');
   const mergedHead = commit('merged');
 
-  const pull = (state, head) => ({ merged: state === 'merged', state: state === 'open' ? 'open' : 'closed', head: { sha: head }, merged_at: state === 'merged' ? '2026-12-13T03:12:18Z' : null });
+  const pull = (state, head, base = 'main') => ({ base: { ref: base, repo: { default_branch: 'main' } }, merged: state === 'merged', state: state === 'open' ? 'open' : 'closed', head: { sha: head }, merged_at: state === 'merged' ? '2026-12-13T03:12:18Z' : null });
   await fs.writeFile(path.join(root, 'pulls.json'), JSON.stringify({
-    1: pull('merged', mergedHead), 2: pull('open', mergedHead), 3: pull('closed', mergedHead), 5: 'down',
+    1: pull('merged', mergedHead), 2: pull('open', mergedHead), 3: pull('closed', mergedHead), 5: 'down', 6: pull('merged', mergedHead, 'integration'), 7: { ...pull('merged', mergedHead), touch: true },
   }));
   await fs.writeFile(path.join(fakeBin, 'gh'), `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -34,6 +34,7 @@ const [, repo, number] = args[1].match(/^repos\\/(.+)\\/pulls\\/(\\d+)$/);
 const pull = repo === 'o/r' && JSON.parse(require('fs').readFileSync(${JSON.stringify(path.join(root, 'pulls.json'))}, 'utf8'))[number];
 if (!pull) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
 if (pull === 'down') { console.error('connection reset'); process.exit(1); }
+if (pull.touch) require('fs').appendFileSync('.git/vskills/ship/raced.md', 'newer note\\n');
 console.log(JSON.stringify(pull));
 `, { mode: 0o755 });
 
@@ -71,6 +72,12 @@ console.log(JSON.stringify(pull));
   assert.match(output, /unlinked {2}open {2}no PR recorded/);
   assert.match(await read('building'), /Phase: build/);
 
+  await write('offtrunk', 'PR #6');
+  assert.match(run('offtrunk').output, /PR #6 merged into integration, not the default branch/);
+  await write('raced', 'PR #7');
+  assert.match(run('raced').output, /record changed during the lookup/);
+  assert.match(await read('raced'), /Phase: land[\s\S]*newer note/);
+
   await write('down', 'PR #1 and PR #5');
   assert.equal(run('down').status, 1, 'a failed lookup is not an answer');
   assert.match(await read('down'), /Phase: land/);
@@ -79,6 +86,16 @@ console.log(JSON.stringify(pull));
   await fs.writeFile(path.join(repo, 'draft.txt'), 'unsaved');
   assert.match(run('later').output, /uncommitted edits/);
   await fs.rm(path.join(repo, 'draft.txt'));
+  git('switch', '-q', 'main');
+  git('worktree', 'add', '-q', path.join(root, 'old'), 'work');
+  git('worktree', 'move', path.join(root, 'old'), path.join(root, 'new'));
+  await fs.writeFile(path.join(root, 'new', 'draft.txt'), 'unsaved');
+  assert.match(run('later').output, /new has uncommitted edits/);
+  await fs.rename(path.join(root, 'new'), path.join(root, 'lost'));
+  assert.match(run('later').output, /cannot read worktree/);
+  await fs.rm(path.join(root, 'lost'), { recursive: true });
+  git('worktree', 'prune');
+  git('switch', '-q', 'work');
   const extra = commit('after the merge');
   assert.match(run('later').output, /work has commits beyond the merged PR/);
   await write('later', 'PR #1', 'land', extra);

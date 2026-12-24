@@ -520,6 +520,11 @@ function reconcileCommand(argv) {
   for (const { name, file, text, record } of landing) {
     const result = reconcile(text, record, repo, lookup);
     if (result.close) {
+      // The lookups take seconds; another session may have saved new work since.
+      if (readRecord(dir, name).text !== text) {
+        console.log(`${name}  open  the record changed during the lookup; run reconcile again`);
+        continue;
+      }
       if (!dryRun) {
         writeAtomic(file, text
           .replace(/^- Phase:.*$/m, '- Phase: done')

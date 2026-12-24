@@ -2,10 +2,9 @@
 // without a merge grant, so the merge usually happens after the agent has gone.
 //
 // Closing hides a record from every later listing, so anything short of proof
-// leaves it open: every PR the record mentions must be merged, and no commit or
-// edit may exist beyond what was merged.
+// leaves it open: every PR the record mentions must be merged into its default
+// branch, and no commit or edit may exist beyond what was merged.
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { parseVerdicts } from './verdicts-table.mjs';
 
 function run(command, args) {
@@ -45,7 +44,7 @@ export function createLookup() {
         let answer;
         try {
           const pull = JSON.parse(run('gh', ['api', `repos/${repo}/pulls/${number}`]));
-          answer = { merged: pull.merged === true, state: pull.state, head: pull.head?.sha, mergedAt: pull.merged_at };
+          answer = { merged: pull.merged === true, state: pull.state, head: pull.head?.sha, mergedAt: pull.merged_at, base: pull.base?.ref, trunk: pull.base?.repo?.default_branch };
         } catch (error) {
           answer = /HTTP 404/.test(String(error.stderr)) ? null : { error: true };
         }
@@ -54,6 +53,13 @@ export function createLookup() {
       return cache.get(key);
     },
   };
+}
+
+// Git's own list, not the recorded path: a worktree can move after a checkpoint.
+function worktreesOn(branch) {
+  return (tryGit('worktree', 'list', '--porcelain') ?? '').split('\n\n')
+    .filter((entry) => entry.split('\n').includes(`branch refs/heads/${branch}`))
+    .map((entry) => entry.match(/^worktree (.*)$/m)[1]);
 }
 
 function contained(commit, heads) {
@@ -72,6 +78,7 @@ export function reconcile(text, record, repo, lookup) {
     }
     if (pull.error) return { close: false, failed: true, reason: `could not read PR ${label}` };
     if (!pull.merged) return { close: false, reason: `PR ${label} is ${pull.state === 'closed' ? 'closed without merging' : 'open'}` };
+    if (!pull.trunk || pull.base !== pull.trunk) return { close: false, reason: `PR ${label} merged into ${pull.base}, not the default branch` };
     merged.push({ label, ...pull });
   }
   if (!merged.length) return { close: false, reason: 'no PR recorded' };
@@ -84,10 +91,10 @@ export function reconcile(text, record, repo, lookup) {
   if (tip && !contained(tip, heads)) {
     return { close: false, reason: `${record.branch} has commits beyond the merged PR` };
   }
-  if (existsSync(record.worktree)
-    && tryGit('-C', record.worktree, 'branch', '--show-current') === record.branch
-    && tryGit('-C', record.worktree, 'status', '--porcelain') !== '') {
-    return { close: false, reason: `${record.worktree} has uncommitted edits` };
+  for (const worktree of worktreesOn(record.branch)) {
+    const status = tryGit('-C', worktree, 'status', '--porcelain');
+    if (status === null) return { close: false, reason: `cannot read worktree ${worktree}; run git worktree repair or prune` };
+    if (status) return { close: false, reason: `${worktree} has uncommitted edits` };
   }
   const list = merged.map(({ label, mergedAt }) => `${label} merged ${mergedAt.slice(0, 10)}`).join(', ');
   return { close: true, next: `Complete. ${list}.` };
