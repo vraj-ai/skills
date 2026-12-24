@@ -259,6 +259,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 | [`setup-obsidian`](standalone/setup-obsidian/SKILL.md) | A docs folder should become a retrieval graph and Obsidian vault |
 | [`pr-review`](standalone/pr-review/SKILL.md) | You want a GitHub Actions PR review bot: summary, confidence, checks, fix-on-comment |
 | [`test-tps`](standalone/test-tps/SKILL.md) | You're benchmarking a Pi model: TTFT, decode and average TPS, usage, cost, percentiles |
+| [`game-dev-workflow`](standalone/game-dev-workflow/SKILL.md) | A game idea should become a playable Three.js game. Needs fal, Blender with an MCP server, and GPT Image access. Generation costs money |
 
 **Pipeline**: disciplines you can pull in on their own.
 
@@ -459,7 +460,7 @@ assets/           README images
 delivery/         ship, land
 standalone/       route, grill, issues, investigate, debug, snapshot,
                   resume-work, push-handoff, setup-obsidian, setup-vskills,
-                  pr-review, ponytail, test-tps
+                  pr-review, ponytail, test-tps, game-dev-workflow
 pipeline/         audit, delivery-constraints, implementation-tdd,
                   subagent-delegation, ai-subscription-unit-economics
 principles/       principle-real-artifact, principle-evidence-over-report,

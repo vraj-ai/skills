@@ -1,6 +1,6 @@
 ---
 name: route
-version: 1.5.0
+version: 1.6.0
 description: Map a task to the right vskills skill — reads what the user is trying to do, names the matching skill (or sequence), and hands back a paste-ready invocation. Use when unsure which skill fits, where to start, or what to run, or as the entry point to the pipeline.
 disable-model-invocation: true
 dependencies: [ship-record]
@@ -40,6 +40,7 @@ Use the specialist table when the user requests just one part.
 | Decide between approaches or harden a choice | `ponytail` |
 | Cost/throughput model for an AI subscription or provider | `ai-subscription-unit-economics` |
 | Benchmark a model's tokens-per-second | `test-tps` |
+| Turn a game idea into a playable Three.js game | `game-dev-workflow` |
 | Turn a docs folder into a retrieval graph | `setup-obsidian` |
 | Install vskills on a new machine or harness | `setup-vskills` |
 
