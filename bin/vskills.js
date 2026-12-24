@@ -8,6 +8,8 @@ import { runInit } from '../src/commands/init.js';
 import { runUpdate } from '../src/commands/update.js';
 import { runList } from '../src/commands/list.js';
 import { runDoctor } from '../src/commands/doctor.js';
+import { checkFreshness } from '../src/freshness.js';
+import { describeVerifiers, findProjectVerifiers } from '../src/project-verifiers.js';
 import { runProfile } from '../src/commands/profile.js';
 import { runAdd } from '../src/commands/add.js';
 import { resolveShipRecordScript } from '../src/shiprecord.js';
@@ -34,7 +36,9 @@ Usage:
   vskills update [skill...]       Update installed skills (all, or just the named ones)
   vskills update --force <skill>  Overwrite a locally-modified (drifted) skill
   vskills list                    Show every skill and its local install status
-  vskills doctor                  Check catalogue contents and configured links offline
+  vskills doctor                  Check installed skills and links, and compare this CLI with main
+  vskills doctor --offline        Skip the comparison with main
+  vskills doctor --project        Find this repository's verify-* skill, including unmerged ones
   vskills profile                 Show task routing preferences (default: ask)
   vskills profile plan TASK [HOST]  Recommend a profile from JSON facts without dispatching
   vskills profile set PREFS [HOST]  Save validated JSON preferences for this machine
@@ -242,13 +246,24 @@ export async function main(argv) {
   }
 
   if (command === 'doctor') {
-    if (rest.length) {
-      console.error('usage: vskills doctor');
+    if (rest.length > 1 || (rest.length && !['--offline', '--project'].includes(rest[0]))) {
+      console.error('usage: vskills doctor [--offline | --project]');
       return 1;
     }
-    const { issues, summary } = await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection });
+    if (rest[0] === '--project') {
+      const { ok, text } = describeVerifiers(findProjectVerifiers(process.cwd()));
+      console.log(text);
+      return ok ? 0 : 1;
+    }
+    const { issues, summary, skillDirs } = await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection });
     for (const issue of issues) console.error(warningLine(issue));
-    console.log(summary);
+    const source = rest[0] === '--offline'
+      ? { state: 'unknown', text: 'source: not compared with main (offline)' }
+      : await checkFreshness({ repoRoot, skillDirs });
+    if (source.state === 'differs') {
+      console.error(warningLine('this CLI does not match main; install a newer CLI, then run vskills update'));
+    }
+    console.log(`${summary}, ${source.text}`);
     return issues.length ? 1 : 0;
   }
 

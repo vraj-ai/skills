@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.8.0
+version: 2.9.0
 description: Pick up a stopped or paused task at the same phase. Reads the ship record, verifies which claims of the previous session or agent still hold against the repo, reloads only the context the next step needs, and keeps going with ship or land. Use to resume after a usage limit resets or to take over work another agent claims it finished. Recheck the current worktree even in the same chat.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -13,7 +13,7 @@ Re-establish the task before acting. Records, comments and previous reports are 
 
 ## Locate
 
-In the same chat keep the existing context and proceed to live checks. In a fresh chat prefer the named slug, issue or handoff. Otherwise use `vskills record` to find the matching open record. Ask only if several remain plausible.
+In the same chat keep the existing context and proceed to live checks. In a fresh chat prefer the named slug, issue or handoff. Otherwise run `vskills record reconcile` to close records whose PRs have merged, then use `vskills record` to find the matching open record. Ask only if several remain plausible.
 
 For a supplied transfer use `vskills record handoff import <slug> --from <file>`. Read the original position before any attestation. Dirty paths carry no contents. Recover missing work from its source before relying on it.
 

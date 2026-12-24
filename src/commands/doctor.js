@@ -55,5 +55,5 @@ export async function runDoctor({ repoRoot, installRoot, targets, selection }) {
   }
   const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   const summary = `vskills doctor: ${count(order.length, 'skill')}, ${count(targets.length, 'target')}, ${links}/${order.length * targets.length} links, ${count(issues.length, 'issue')}`;
-  return { issues, summary };
+  return { issues, summary, skillDirs: order.map((name) => skills.get(name).dir) };
 }

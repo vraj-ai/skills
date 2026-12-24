@@ -1,6 +1,6 @@
 ---
 name: land
-version: 2.2.0
+version: 2.3.0
 description: Drive open PRs to merged. Re-establish each PR's real state, resolve review threads, conflicts, failing checks, and CI failures under a bounded repair budget, land only the contiguous verified run bottom-up through the project's forge, watch until the checks pass and each merge lands, and stop at the ceiling. Use when a PR or a stack exists and the task is to get it merged, babysit it to merge-ready, or land it overnight or by morning.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
@@ -38,4 +38,4 @@ The checker compares the recorded patch with the live PR. Only exit 0 with `verd
 - With authority, merge one PR at a time against the verified head. Confirm the forge reports merged into trunk. A queued merge remains pending. Diagnose stalls before retrying.
 - A parent rewrite or automatic retarget can temporarily include parent changes in the child diff. After each parent lands, take only the next saved child. If a replay is needed, for that operation alone, confirm its approval against the **original** parent tip and unchanged child head. Stop on missing evidence, a changed head or a base other than the tracked parent or trunk. With explicit retarget and rewrite authority, retarget if needed and replay only the child via `git rebase --onto trunk <original-parent-tip> <branch>` from the verified head. Push with `--force-with-lease=refs/heads/<branch>:<saved-head>`. Require a fresh check against both live SHAs and current forge checks before merging. Never move the ceiling.
 
-Update Work and Next after each merge or stop. Run `vskills record checkpoint <slug>` from the record's owning branch for open work. Mark done only after every recorded PR has merged. Report evidence per PR, the ceiling and what clears it. Re-enter from live state when new evidence arrives.
+Update Work and Next after each merge or stop. Run `vskills record checkpoint <slug>` from the record's owning branch for open work. Mark done only after every recorded PR has merged. When someone else merges, `vskills record reconcile` closes the record from forge state. Report evidence per PR, the ceiling and what clears it. Re-enter from live state when new evidence arrives.
