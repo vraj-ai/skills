@@ -23,11 +23,15 @@ These skills cover how to do the steps. Load each one when you reach its step:
 - `threejs-gameplay-systems` and `threejs-physics`: steps 4 and 6
 - `threejs-qa-release`, `threejs-debug-profiler` and `threejs-performance`: whenever you play, test or fix
 
-If any are missing, ask me before installing them in the project:
+If any are missing, show me which ones and ask before installing. Name only the missing skills, because reinstalling one replaces its folder and any edits in it. The links pin the versions this was written for:
 
 ```bash
-npx skills add majidmanzarpour/threejs-game-skills --skill threejs-gameplay-systems threejs-qa-release threejs-debug-profiler
-npx skills add cloudai-x/threejs-skills --skill threejs-physics threejs-animation threejs-asset-pipeline threejs-performance
+# threejs-gameplay-systems, threejs-qa-release, threejs-debug-profiler
+npx skills add https://github.com/majidmanzarpour/threejs-game-skills/tree/def2d5b2525bde4cfc1a4f4be33049f7a09c60c9 --skill <missing names>
+# threejs-physics, threejs-animation, threejs-asset-pipeline, threejs-performance
+npx skills add https://github.com/cloudai-x/threejs-skills/tree/9dd1234d3a3bbc23be6d0d46bce63c2962b940c6 --skill <missing names>
 ```
+
+`threejs-qa-release` mentions two files from skills not listed here: [evidence-manifest.md](https://github.com/majidmanzarpour/threejs-game-skills/blob/def2d5b2525bde4cfc1a4f4be33049f7a09c60c9/skills/threejs-game-director/references/evidence-manifest.md) and [visual-scorecard.md](https://github.com/majidmanzarpour/threejs-game-skills/blob/def2d5b2525bde4cfc1a4f4be33049f7a09c60c9/skills/threejs-aaa-graphics-builder/references/visual-scorecard.md). Read them there. In a repo that already has a game or its own setup, never run the `create_threejs_game.py --force` script from `threejs-gameplay-systems`: it overwrites files such as `.gitignore`.
 
 Use a browser with GPU access when one is available. Look at the real result before saying something works. Before each paid step, show me the cost and wait for my OK.
