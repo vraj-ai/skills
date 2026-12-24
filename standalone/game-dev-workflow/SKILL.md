@@ -1,6 +1,6 @@
 ---
 name: game-dev-workflow
-version: 1.0.0
+version: 1.0.1
 description: Turn a game idea into a polished, playable Three.js game, starting from an AI reference video. Use when the user wants to make, build or continue a browser game or 3D game from an idea.
 argument-hint: "[your game idea]"
 recommended: false
@@ -16,4 +16,4 @@ Turn my idea into a polished, playable Three.js game. Follow these steps in orde
 6. Build all the scenes from the concept art. Then repeat: play, find bugs, fix.
 7. Add music with a music generation model.
 
-Use a browser with GPU access when one is available. Look at the real result before saying something works. Show me the cost before spending money.
+Use a browser with GPU access when one is available. Look at the real result before saying something works. Before each paid step, show me the cost and wait for my OK.
