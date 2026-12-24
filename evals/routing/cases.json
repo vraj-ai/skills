@@ -47,6 +47,7 @@
     { "prompt": "what's the laziest approach that actually works", "expect": "ponytail" },
     { "prompt": "is the max subscription cheaper than api credits for this workload", "expect": "ai-subscription-unit-economics" },
     { "prompt": "measure how fast this model actually generates tokens", "expect": "test-tps" },
+    { "prompt": "i have an idea for a 3d browser game about a lost fox, make it", "expect": "game-dev-workflow" },
     { "prompt": "turn this folder of markdown docs into something searchable", "expect": "setup-obsidian" },
     { "prompt": "set up vskills on this machine", "expect": "setup-vskills" },
     { "prompt": "set up my vskills task profiles and model preferences", "expect": "setup-vskills" },

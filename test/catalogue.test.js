@@ -15,7 +15,8 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // #78 adds the manual model-throughput benchmark.
 // Later additions: the merge loop (land), read-only and failure work
 // (investigate, debug), session continuity (resume-work), the intent router
-// (route), and the principles/ bucket the delivery skills compose.
+// (route), the principles/ bucket the delivery skills compose, and the Three.js
+// game workflow (game-dev-workflow).
 const EXPECTED_KEPT = new Set([
   'ship',
   'grill',
@@ -32,6 +33,7 @@ const EXPECTED_KEPT = new Set([
   'subagent-delegation',
   'ai-subscription-unit-economics',
   'test-tps',
+  'game-dev-workflow',
   'land',
   'investigate',
   'debug',
