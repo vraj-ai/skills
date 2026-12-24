@@ -1,6 +1,6 @@
 ---
 name: game-dev-workflow
-version: 1.0.1
+version: 1.1.0
 description: Turn a game idea into a polished, playable Three.js game, starting from an AI reference video. Use when the user wants to make, build or continue a browser game or 3D game from an idea.
 argument-hint: "[your game idea]"
 recommended: false
@@ -15,5 +15,19 @@ Turn my idea into a polished, playable Three.js game. Follow these steps in orde
 5. Use GPT Image to make concept art for each level in the same art style, up to 8 images per level.
 6. Build all the scenes from the concept art. Then repeat: play, find bugs, fix.
 7. Add music with a music generation model.
+
+These skills cover how to do the steps. Load each one when you reach its step:
+
+- `threejs-asset-pipeline`: steps 2, 3 and 6
+- `threejs-animation`: step 3
+- `threejs-gameplay-systems` and `threejs-physics`: steps 4 and 6
+- `threejs-qa-release`, `threejs-debug-profiler` and `threejs-performance`: whenever you play, test or fix
+
+If any are missing, ask me before installing them in the project:
+
+```bash
+npx skills add majidmanzarpour/threejs-game-skills --skill threejs-gameplay-systems threejs-qa-release threejs-debug-profiler
+npx skills add cloudai-x/threejs-skills --skill threejs-physics threejs-animation threejs-asset-pipeline threejs-performance
+```
 
 Use a browser with GPU access when one is available. Look at the real result before saying something works. Before each paid step, show me the cost and wait for my OK.
