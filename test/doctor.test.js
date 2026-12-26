@@ -154,6 +154,15 @@ test('full doctor distinguishes local pack edits from revision freshness offline
   git('-c', 'user.name=Test', '-c', 'user.email=local@example.invalid', 'commit', '-qm', 'base');
   const check = () => cli('doctor', '--full', '--offline').output;
   assert.match(check(), /pstack [0-9a-f]+ revision upstream-unknown clean/);
+  const actual = git('rev-parse', 'HEAD').trim().slice(0, 12);
+  const other = path.join(home, 'other');
+  git('init', '-q', other);
+  git('-C', other, '-c', 'user.name=Test', '-c', 'user.email=local@example.invalid', 'commit', '--allow-empty', '-qm', 'foreign');
+  const report = spawnSync(process.execPath, [bin, 'doctor', '--full', '--offline'], {
+    env: { ...fixtureEnv(), HOME: home, USERPROFILE: home, VSKILLS_PACK_PSTACK: dir,
+      GIT_WORK_TREE: other, GIT_DIR: path.join(other, '.git') }, encoding: 'utf8',
+  });
+  assert.ok(report.stdout.includes('pstack ' + actual + ' revision upstream-unknown clean'), report.stdout);
   await fs.appendFile(path.join(skill, 'SKILL.md'), 'changed');
   assert.match(check(), /pstack: local changes/);
   git('add', '.');

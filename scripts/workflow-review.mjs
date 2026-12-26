@@ -15,8 +15,10 @@ if (
   new Set(dimensions.map(([name]) => name)).size !== 20
 )
   throw Error('Invalid rubric');
-const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim();
+// Score the repository containing this script even when called by another checkout's hook.
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, env, encoding: 'utf8' }).trim();
+const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: root, env, encoding: 'utf8' }).trim();
 if (dirty) console.warn('Working tree differs from HEAD. Ratings apply only to the committed revision.');
 const file = process.argv[2];
 const review = file ? JSON.parse(await readFile(file)) : null;

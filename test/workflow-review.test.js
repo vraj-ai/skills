@@ -17,13 +17,18 @@ test('editorial scores require current evidence for every priority', async (t) =
   const file = join(tmp, 'ratings.json');
   const { dimensions } = JSON.parse(read(join(repo, 'evals/workflow/priorities.json')));
   const ratings = Object.fromEntries(dimensions.map(([key]) => [key, { score: 8, evidence: 'fixture' }]));
-  const run = (head) => {
+  const run = (head, env = fixtureEnv()) => {
     writeFileSync(file, JSON.stringify({ head, ratings }));
-    return spawnSync(process.execPath, [script, file], { env: fixtureEnv(), encoding: 'utf8' });
+    return spawnSync(process.execPath, [script, file], { env, encoding: 'utf8' });
   };
   const head = git(repo, 'rev-parse', 'HEAD');
   assert.match(run(head).stdout, /Editorial assessment 8 target/);
   assert.equal(run('old').status, 1);
+  git(tmp, 'init', '-q');
+  git(tmp, '-c', 'user.name=Test', '-c', 'user.email=a@example.invalid', 'commit', '--allow-empty', '-qm', 'foreign');
+  const foreign = { ...fixtureEnv(), GIT_DIR: join(tmp, '.git'), GIT_WORK_TREE: tmp };
+  assert.equal(run(git(tmp, 'rev-parse', 'HEAD'), foreign).status, 1);
+  assert.match(run(head, foreign).stdout, /Editorial assessment 8 target/);
   delete ratings[dimensions[0][0]].evidence;
   assert.equal(run(head).status, 1);
 });
