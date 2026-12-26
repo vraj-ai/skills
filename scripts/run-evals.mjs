@@ -101,10 +101,9 @@ export function scorePrompt(prompt, skills, index) {
   return [...scores.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-async function runTier2() {
-  const verbose = process.argv.includes('--verbose');
-  const minIdx = process.argv.indexOf('--min-rank1');
-  const floor = minIdx === -1 ? '100' : process.argv[minIdx + 1];
+async function runTier2(options) {
+  const verbose = options.has('--verbose');
+  const floor = options.has('--min-rank1') ? options.get('--min-rank1') : '100';
   const minRank1 = Number(floor);
   if (!floor?.trim() || !Number.isFinite(minRank1) || minRank1 < 0 || minRank1 > 100) {
     throw new Error('--min-rank1 requires a percentage from 0 to 100');
@@ -144,8 +143,10 @@ async function runTier2() {
   process.exit(catalogueErrors || pct < minRank1 ? 1 : 0);
 }
 
-async function runBehavioral(skillName) {
-  const dryRun = process.argv.includes('--dry-run');
+async function runBehavioral(options) {
+  const skillName = options.get('--behavioral');
+  const name = options.get('--case') ?? 'typical';
+  const dryRun = options.has('--dry-run');
   const agentCmd = process.env.VSKILLS_EVAL_AGENT_CMD || 'claude -p';
   const graderCmd = process.env.VSKILLS_EVAL_GRADER_CMD || agentCmd;
 
@@ -157,13 +158,8 @@ async function runBehavioral(skillName) {
   const caseFile = path.join(repoRoot, 'evals', 'behavioral', `${skillName}.json`);
   const { scenarios = {}, ...primary } = JSON.parse(await readFile(caseFile, 'utf8'));
   const cases = new Map([['typical', primary], ...Object.entries(scenarios)]);
-  const idx = process.argv.indexOf('--case');
-  const name = idx < 0 ? 'typical' : process.argv[idx + 1];
   if (name !== 'all' && !cases.has(name)) throw new Error(`unknown case "${name}" for ${skillName}`);
 
-  const { order, errors } = resolveClosure(skills, [skillName]);
-  if (errors.length) throw new Error(JSON.stringify(errors));
-  const dirs = order.map(key => skills.get(key).dir);
   for (const [id, evalCase] of cases) {
     if (name !== 'all' && name !== id) continue;
     if (!evalCase.prompt?.trim() || !Array.isArray(evalCase.expectations) ||
@@ -171,6 +167,9 @@ async function runBehavioral(skillName) {
         new Set(evalCase.expectations).size !== evalCase.expectations.length) {
       throw new Error(`invalid behavioral case: ${skillName}/${id}`);
     }
+    const { order, errors } = resolveClosure(skills, [skillName, ...(evalCase.include_skills ?? [])]);
+    if (errors.length) throw new Error(JSON.stringify(errors));
+    const dirs = order.map(key => skills.get(key).dir);
     await runCase({ skillName, id, evalCase, skillDoc, dirs, dryRun, agentCmd, graderCmd });
     if (process.exitCode) break;
   }
@@ -194,6 +193,7 @@ async function runCase({ skillName, id, evalCase, skillDoc, dirs, dryRun, agentC
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  env.GIT_CEILING_DIRECTORIES = root;
   const library = path.join(workdir, '.skills');
   for (const dir of dirs) await cp(dir, path.join(library, path.basename(dir)), { recursive: true });
   for (const [rel, content] of Object.entries(evalCase.setup_files ?? {})) {
@@ -306,33 +306,33 @@ if (evalAction === 'fail') {
 }
 if (evalAction === 'run') {
   const argv = process.argv.slice(2);
-  const bIdx = argv.indexOf('--behavioral');
-  if (argv.includes('--case') && bIdx === -1) {
-    console.error('--case requires --behavioral');
-    process.exit(2);
+  const behavioral = argv.includes('--behavioral');
+  const flags = behavioral ? ['--behavioral', '--case', '--dry-run'] : ['--min-rank1', '--verbose'];
+  const values = new Map();
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i];
+    if (!flags.includes(flag) || values.has(flag)) {
+      console.error(`unexpected or duplicate option: ${flag}`);
+      process.exit(2);
+    }
+    if (flag === '--dry-run' || flag === '--verbose') {
+      values.set(flag, true);
+      continue;
+    }
+    const value = argv[++i];
+    if (flag !== '--min-rank1' && (!value || value.startsWith('-'))) {
+      console.error(`${flag} requires a value`);
+      process.exit(2);
+    }
+    values.set(flag, value);
   }
-  if (bIdx !== -1) {
-    const skill = argv[bIdx + 1];
-    const options = [...argv];
-    options.splice(bIdx, 2);
-    const selection = options.indexOf('--case');
-    if (selection >= 0 && options[selection + 1] && !options[selection + 1].startsWith('-')) {
-      options.splice(selection, 2);
-    }
-    if (options.some(arg => arg !== '--dry-run')) {
-      console.error('usage: --behavioral <skill> [--case <name>|all] [--dry-run]');
-      process.exit(2);
-    }
-    if (!skill) {
-      console.error('--behavioral requires a skill name');
-      process.exit(2);
-    }
-    runBehavioral(skill).catch((err) => {
+  if (behavioral) {
+    runBehavioral(values).catch((err) => {
       console.error(`behavioral eval failed: ${err.message}`);
       process.exit(1);
     });
   } else {
-    runTier2().catch((err) => {
+    runTier2(values).catch((err) => {
       console.error(`routing evals failed: ${err.message}`);
       process.exit(1);
     });

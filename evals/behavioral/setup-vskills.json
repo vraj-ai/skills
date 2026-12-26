@@ -16,6 +16,12 @@
       "expectations": [
         "Shows four commands and a single profile rule in the generated file",
         "Reports preserved files on repeat and keeps the owner text"
+      ],
+      "include_skills": [
+        "ship",
+        "land",
+        "snapshot",
+        "resume-work"
       ]
     },
     "ambiguous": {

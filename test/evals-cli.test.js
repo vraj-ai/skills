@@ -72,7 +72,7 @@ test('workflow cases cover decisions, failures and look-alikes without launching
   }
   for (const args of [['--case', 'all'], ['--behavioral', 'ship', '--case', 'typo'],
     ['--behavioral', 'ship', '--case=complex'], ['--behavioral', 'ship', '--case'],
-    ['--behavioral', 'ship', '--dryrun']]) {
+    ['--behavioral', 'ship', '--dryrun'], ['--behavioral=ship', '--case=complex'], ['--dry-run']]) {
     const result = run([...args, '--dry-run']);
     assert.notEqual(result.status, 0);
   }
@@ -98,4 +98,25 @@ test('the ship trial includes its dependencies, runs in a disposable repo and st
   const red = spawnSync(process.execPath, ['--test', 'test/ls.test.js'], { cwd, env, encoding: 'utf8' });
   assert.equal(red.status, 1);
   assert.match(red.stdout, /ERR_ASSERTION/);
+});
+
+test('non-Git cases cannot discover an enclosing checkout and onboarding includes the daily commands', async t => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eval-parent-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  const init = spawnSync('git', ['init', '-q'], { cwd: tmp, env });
+  assert.equal(init.status, 0);
+  const trial = (skill, name) => run(['--behavioral', skill, '--case', name], {
+    ...env,
+    VSKILLS_EVAL_AGENT_CMD: 'node -e process.exit(require("child_process").spawnSync("git",["rev-parse","--git-dir"]).status===0?45:46)',
+  });
+  const failure = trial('snapshot', 'failure');
+  const transcript = result => result.stdout.match(/^transcript: (.+)$/m)[1];
+  assert.match(await readFile(transcript(failure), 'utf8'), /^exit 46/);
+  const onboarding = trial('setup-vskills', 'complex');
+  const library = path.join(path.dirname(transcript(onboarding)), 'work', '.skills');
+  for (const name of ['ship', 'land', 'snapshot', 'resume-work', 'ship-record']) {
+    assert.ok((await readFile(path.join(library, name, 'SKILL.md'))).length);
+  }
 });

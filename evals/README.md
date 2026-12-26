@@ -48,7 +48,7 @@ The grader runs in a separate directory and must return one JSON result per
 expectation with a boolean grade and evidence.
 
 Each agent receives the skill before the task and can open its own files
-and declared dependencies under `.skills/`. The transcript sits beside the trial’s `work/` directory so it cannot dirty a checkpoint.
+and declared dependencies under `.skills/`. A scenario can list additional catalogue names in `include_skills` for coexistence tests. The transcript sits beside the trial’s `work/` directory so it cannot dirty a checkpoint.
 `"git": true` seeds a disposable Git repository on branch `fixture`. These
 are cooperative fixtures, not a sandbox. Use a restricted host without
 production data or write access. Inspect the transcript, git state and
