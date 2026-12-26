@@ -76,17 +76,19 @@ function getStatusLabel(item: Item): string {
 ```
 
 ```typescript
-// UNCLEAR: Chained reduces with inline logic
-const result = items.reduce((acc, item) => ({
+// UNCLEAR: Copies the accumulator on every iteration
+const result = items.reduce<Record<string, { count: number }>>((acc, item) => ({
   ...acc,
   [item.id]: { ...acc[item.id], count: (acc[item.id]?.count ?? 0) + 1 }
 }), {});
 
-// CLEAR: Named intermediate step
-const countById = new Map<string, number>();
+// CLEAR: Count by ID and preserve the original object shape
+const counts = new Map<string, { count: number }>();
 for (const item of items) {
-  countById.set(item.id, (countById.get(item.id) ?? 0) + 1);
+  const id = String(item.id);
+  counts.set(id, { count: (counts.get(id)?.count ?? 0) + 1 });
 }
+const simplified = Object.fromEntries(counts);
 ```
 
 ### 4. Maintain Balance

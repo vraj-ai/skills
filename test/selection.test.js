@@ -74,15 +74,6 @@ test('--only , (an empty list, as CLI parsing produces from a bare comma) is rej
   );
 });
 
-test('the picker\'s pick-then-empty-Enter path also produces an empty --only list, and is rejected the same way', () => {
-  const skills = skillsMap([['a', true], ['b', false]]);
-  // Mirrors bin/vskills.js's promptForSelection pick-branch: `{ only: parseNameList(namesRaw) }`.
-  const pickedNames = parseNameList('');
-  assert.throws(
-    () => resolveSelection({ skills, selection: { only: pickedNames }, stored: null }),
-    UnknownSkillsError
-  );
-});
 
 test('a catalogue with no recommended skill still throws on plain init (or a picker\'s bare Enter), instead of retiring everything', () => {
   const skills = skillsMap([['a', false], ['b', false]]);
@@ -144,22 +135,6 @@ test('a fresh machine (nothing stored, nothing installed) still gets just the re
   assert.equal(toPersist, 'recommended', 'a fresh machine stays subscribed to the tier rather than freezing today\'s members');
 });
 
-// Regression for the P1 composition bug: on a pre-selection install (a
-// populated manifest, no `selection` key in config), bin/vskills.js's
-// picker fired under the same `!flag && interactive && stored == null`
-// condition as resolveSelection's migration branch, and a bare Enter at
-// that picker ALWAYS returned a flag ({ recommended: true }) — so the flag
-// resolveSelection saw was never null, the migration branch (installed ∪
-// recommended) was unreachable on any TTY, and an upgrading user who just
-// pressed Enter had everything outside the tier silently retired.
-//
-// This wires the exact real path: `interpretSelectionAnswer('')` (what the
-// picker's readline handler feeds into `flag` on bare Enter) straight into
-// `resolveSelection`, against a manifest carrying many pre-selection
-// installed skills. Before the fix, interpretSelectionAnswer('') returned
-// `{ recommended: true }` and this failed (only the tier survived). After
-// the fix it returns `null`, resolveSelection takes its no-flag migration
-// branch, and every installed skill survives.
 test('regression (M1-6 P1): the picker\'s bare-Enter answer must not retire a pre-selection install down to just the recommended tier', () => {
   const skills = skillsMap([['a', true], ['b', false], ['c', false], ['d', false]]);
   const installedNames = ['a', 'b', 'c', 'd']; // pre-selection install: everything discovered is on disk

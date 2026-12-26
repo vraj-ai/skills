@@ -92,13 +92,8 @@ enforcement point, a test that fails when it is violated, and a production signa
 - Cache hit rate assumed: H% — alert if it drops below H−10
 ```
 
-An unenforced cap is a wish. Each of these needs an enforcement point and a signal — see `audit`.
-
 ## Non-negotiables
 
-- Look up **current** model pricing; never price from memory.
-- Model the max user, not just the average.
-- Limits and price are decided together.
 - Live provider spend is **separately authorized** — measuring real costs may itself cost money. Ask first.
 - State your assumptions (tokens per call, retry rate, cache hit rate) next to the numbers, so they can be checked later.
 

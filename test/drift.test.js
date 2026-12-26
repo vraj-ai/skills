@@ -169,9 +169,6 @@ test('update installs a brand-new skill under a stored "all" selection', async (
   try {
     await writeSkill(repo, 'alpha', { name: 'alpha', body: 'v1' });
     await runInit({ repoRoot: repo, installRoot, targets: [target] });
-    // The default install persists the "all" sentinel, so every discoverable
-    // skill is a root. A new skill must still be installed, not skipped as
-    // "not currently installed".
     await writeConfig(installRoot, { selection: 'all' });
 
     await writeSkill(repo, 'brandnew', { name: 'brandnew', body: 'v1' });
@@ -195,6 +192,7 @@ test('an explicit update of a never-installed skill still points at add', async 
     await writeSkill(repo, 'beta', { name: 'beta', body: 'v1' });
 
     const result = await runUpdate({ names: ['beta'], repoRoot: repo, installRoot, targets: [target] });
+    assert.equal(result.ok, false);
     assert.ok(result.messages.some((m) => m.includes('not currently installed')));
     await assert.rejects(fs.access(path.join(installRoot, 'beta')));
   } finally {

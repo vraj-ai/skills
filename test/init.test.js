@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { runInit } from '../src/commands/init.js';
 import { installOne } from '../src/install.js';
 import { readManifest } from '../src/manifest.js';
@@ -151,7 +152,7 @@ test('a malformed skill is skipped at discovery, not partially installed', async
 });
 
 // chmod 000 is not enforced on Windows or for root, so the copy never fails.
-test('an interrupted copy never leaves the install-root folder replaced or partial', { skip: skipLinkCreationFailureTest }, async () => {
+test('an unreadable source fails hashing without replacing the install', { skip: skipLinkCreationFailureTest }, async () => {
   const { repo, installRoot, target } = await setup();
   try {
     await runInit({ repoRoot: repo, installRoot, targets: [target] });
@@ -165,7 +166,7 @@ test('an interrupted copy never leaves the install-root folder replaced or parti
     const skill = { name: 'alpha', dir: path.join(repo, 'alpha'), dependencies: [] };
 
     try {
-      await assert.rejects(installOne({ skill, installRoot, targets: [target], manifest, force: true }));
+      await assert.rejects(installOne({ skill, installRoot, targets: [target], manifest, force: true }), { code: 'EACCES' });
       const after = await fs.readFile(path.join(installRoot, 'alpha', 'SKILL.md'), 'utf8');
       assert.equal(after, before);
     } finally {
@@ -174,6 +175,32 @@ test('an interrupted copy never leaves the install-root folder replaced or parti
   } finally {
     await cleanup(repo, installRoot, target);
   }
+});
+
+test('a copy interrupted after staging a file leaves the previous install intact', async (t) => {
+  const { repo, installRoot, target } = await setup();
+  t.after(() => cleanup(repo, installRoot, target));
+  const options = { repoRoot: repo, installRoot, targets: [target] };
+  await runInit(options);
+  const installed = path.join(installRoot, 'alpha');
+  const before = await fs.readFile(path.join(installed, 'SKILL.md'));
+  await writeSkill(repo, 'alpha', { name: 'alpha', body: 'replacement' });
+
+  const copy = t.mock.method(fs, 'cp', async (_, dest) => {
+    await fs.mkdir(dest, { recursive: true });
+    await fs.writeFile(path.join(dest, 'partial'), 'incomplete');
+    throw new Error('copy interrupted');
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(runInit(options), /copy interrupted/);
+  } finally {
+    copy.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(await fs.readdir(installed), ['SKILL.md']);
+  assert.ok(!(await fs.readdir(installRoot)).some((name) => name.startsWith('.tmp-')));
+  assert.deepEqual(await fs.readFile(path.join(installed, 'SKILL.md')), before);
 });
 
 test('a pre-existing byte-identical unmanaged copy is adopted, not flagged', async () => {
@@ -319,7 +346,7 @@ test('init retires managed skills that vanished from the repo', async () => {
     await assert.rejects(fs.access(path.join(installRoot, 'gone')));
     const manifest = await readManifest(installRoot);
     assert.equal(manifest.skills.gone, undefined);
-    await assert.rejects(fs.access(path.join(target, 'gone')));
+    await assert.rejects(fs.lstat(path.join(target, 'gone')), { code: 'ENOENT' });
     const backups = await fs.readdir(path.join(installRoot, '.vskills-backup'));
     assert.ok(backups.some((name) => name.startsWith('gone-')));
   } finally {
@@ -348,7 +375,10 @@ test('a selected skill pulls in its non-selected dependency instead of retiring 
     await writeSkill(repo, 'helper', { name: 'helper', description: 'Helper.' });
     await writeSkill(repo, 'rec1', { name: 'rec1', description: 'Rec.', dependencies: ['helper'], recommended: true });
 
-    const result = await runInit({ repoRoot: repo, installRoot, targets: [target], selection: ['rec1'] });
+    const options = { repoRoot: repo, installRoot, targets: [target], selection: ['rec1'] };
+    await runInit(options);
+    const result = await runInit(options);
+    assert.equal(result.results.find((r) => r.name === 'helper').status, 'up-to-date');
 
     assert.ok(!result.results.some((r) => r.status === 'retired'));
     await assert.doesNotReject(fs.access(path.join(installRoot, 'rec1', 'SKILL.md')));
@@ -366,7 +396,12 @@ test('a selected skill with a missing dependency is kept and warned about, not r
   try {
     await writeSkill(repo, 'broken', { name: 'broken', description: 'Broken.', dependencies: ['ghost'] });
 
-    const result = await runInit({ repoRoot: repo, installRoot, targets: [target], selection: ['broken'] });
+    const options = { repoRoot: repo, installRoot, targets: [target], selection: ['broken'] };
+    const fresh = await runInit(options);
+    assert.ok(fresh.messages.some((m) => m.includes('ghost')));
+    const result = await runInit(options);
+    assert.equal(result.ok, false);
+    assert.ok((await readManifest(installRoot)).skills.broken);
 
     assert.ok(!result.results.some((r) => r.status === 'retired'));
     await assert.doesNotReject(fs.access(path.join(installRoot, 'broken', 'SKILL.md')));
@@ -386,6 +421,7 @@ test('a dependency cycle in the selection keeps both members installed', async (
 
     assert.ok(!result.results.some((r) => r.status === 'retired'));
     assert.ok(result.messages.some((m) => m.includes('cycle')));
+    for (const name of ['ping', 'pong']) await fs.access(path.join(target, name, 'SKILL.md'));
   } finally {
     await cleanup(repo, installRoot, target);
   }
@@ -424,7 +460,7 @@ test('a skill deleted from the repo is retired even when the stored selection st
 
     assert.ok(result.results.some((r) => r.name === 'gone' && r.status === 'retired'));
     await assert.rejects(fs.access(path.join(installRoot, 'gone')));
-    await assert.rejects(fs.access(path.join(target, 'gone')));
+    await assert.rejects(fs.lstat(path.join(target, 'gone')), { code: 'ENOENT' });
     const manifest = await readManifest(installRoot);
     assert.equal(manifest.skills.gone, undefined);
   } finally {
@@ -468,13 +504,12 @@ test('a stored empty-array selection (the persisted end state of the old empty-s
     const { readConfig } = await import('../src/config.js');
     const { discoverSkills } = await import('../src/discovery.js');
     const { resolveSelection } = await import('../src/selection.js');
-    const { readManifest: readManifestFresh } = await import('../src/manifest.js');
 
     const { selection: stored } = await readConfig(installRoot);
     assert.equal(stored, null); // normalised from [], not treated as "select nothing"
 
     const { skills } = await discoverSkills(repo);
-    const manifest = await readManifestFresh(installRoot);
+    const manifest = await readManifest(installRoot);
     const resolved = resolveSelection({ skills, selection: null, stored, installedNames: Object.keys(manifest.skills) });
 
     const result = await runInit({ repoRoot: repo, installRoot, targets: [target], selection: resolved.names });

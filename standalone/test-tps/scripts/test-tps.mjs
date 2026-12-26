@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from 'node:child_process';
+import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 
@@ -19,12 +20,13 @@ export function percentile(values, p) {
 export function summarize(values) {
   const clean = values.filter(Number.isFinite);
   if (!clean.length) return null;
+  const median = percentile(clean, 0.5);
   return {
     min: Math.min(...clean),
     max: Math.max(...clean),
     mean: clean.reduce((sum, value) => sum + value, 0) / clean.length,
-    median: percentile(clean, 0.5),
-    p50: percentile(clean, 0.5),
+    median,
+    p50: median,
     p95: percentile(clean, 0.95),
   };
 }
@@ -51,8 +53,7 @@ export function deriveMetrics(events, startedAtMs = 0, endedAtMs = 0, tokenTimes
   const firstTokenMs = tokenTimesMs.length ? tokenTimesMs[0] - startedAtMs : null;
   const decodeMs = tokenTimesMs.length > 1 ? tokenTimesMs.at(-1) - tokenTimesMs[0] : null;
   const outputTokens = finiteOrNull(usage.output);
-  // ponytail: generic Pi JSON cannot recover hidden prefill duration; add provider adapters only when exact prefill TPS is required.
-  const promptDurationMs = findPromptDurationMs(messageEnd) ?? findPromptDurationMs(message);
+  const promptDurationMs = findPromptDurationMs(messageEnd);
   return {
     ok: Boolean(message) && message.stopReason !== 'error' && message.stopReason !== 'aborted',
     stopReason: message?.stopReason ?? 'missing',
@@ -126,6 +127,7 @@ export function parseArgs(argv) {
     else if (arg === '--timeout-ms') options.timeoutMs = positiveInteger(requiredValue(argv, ++index, arg), arg);
     else throw new Error(`Unknown argument: ${arg}`);
   }
+  if (options.help) return options;
   if (!options.provider || !options.model) throw new Error('No selected provider/model. Select one in Pi or pass --provider and --model.');
   return options;
 }
@@ -165,7 +167,13 @@ async function runSample(options, index, warmup) {
     let stdout = '';
     let stderr = '';
     const child = spawn('pi', args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => child.kill('SIGTERM'), options.timeoutMs);
+    let timedOut = false;
+    let forceKill;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+      forceKill = setTimeout(() => child.kill('SIGKILL'), 1000);
+    }, options.timeoutMs);
     let buffer = '';
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
@@ -189,15 +197,16 @@ async function runSample(options, index, warmup) {
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
+      clearTimeout(forceKill);
       const endedAtMs = performance.now();
-      if (buffer.trim()) stdout += buffer.endsWith('\n') ? '' : '\n';
       const parsed = parseJsonLines(stdout);
       const metrics = deriveMetrics(parsed.events, startedAtMs, endedAtMs, tokenTimesMs);
       resolve({
         index,
         warmup,
         ...metrics,
-        ok: code === 0 && metrics.ok,
+        ok: !timedOut && code === 0 && metrics.ok,
+        timedOut,
         exitCode: code,
         signal,
         parseErrors: parsed.errors,
@@ -210,7 +219,7 @@ async function runSample(options, index, warmup) {
 export function aggregate(samples) {
   const successful = samples.filter((sample) => sample.ok && !sample.warmup);
   const failed = samples.filter((sample) => !sample.ok);
-  const metric = (key) => summarize(successful.map((sample) => sample[key]).filter(Number.isFinite));
+  const metric = (key) => summarize(successful.map((sample) => sample[key]));
   return {
     successfulRuns: successful.length,
     failedRuns: failed.length,
@@ -219,11 +228,11 @@ export function aggregate(samples) {
     prefillTps: metric('prefillTps'),
     decodeTps: metric('decodeTps'),
     averageTps: metric('averageTps'),
-    inputTokens: summarize(successful.map((sample) => sample.inputTokens).filter(Number.isFinite)),
-    outputTokens: summarize(successful.map((sample) => sample.outputTokens).filter(Number.isFinite)),
-    totalTokens: summarize(successful.map((sample) => sample.totalTokens).filter(Number.isFinite)),
-    reasoningTokens: summarize(successful.map((sample) => sample.reasoningTokens).filter(Number.isFinite)),
-    costUsd: summarize(successful.map((sample) => sample.costUsd).filter(Number.isFinite)),
+    inputTokens: metric('inputTokens'),
+    outputTokens: metric('outputTokens'),
+    totalTokens: metric('totalTokens'),
+    reasoningTokens: metric('reasoningTokens'),
+    costUsd: metric('costUsd'),
   };
 }
 
@@ -233,7 +242,7 @@ function formatNumber(value, digits = 2) {
 
 function formatSummary(summary, unit = '') {
   if (!summary) return 'N/A';
-  return `mean ${formatNumber(summary.mean)}${unit}, median ${formatNumber(summary.median)}${unit}, p50 ${formatNumber(summary.p50)}${unit}, p95 ${formatNumber(summary.p95)}${unit}, min ${formatNumber(summary.min)}${unit}, max ${formatNumber(summary.max)}${unit}`;
+  return `mean ${formatNumber(summary.mean)}${unit}, median (p50) ${formatNumber(summary.median)}${unit}, p95 ${formatNumber(summary.p95)}${unit}, min ${formatNumber(summary.min)}${unit}, max ${formatNumber(summary.max)}${unit}`;
 }
 
 export function formatMarkdown(result) {
@@ -268,7 +277,15 @@ export function formatMarkdown(result) {
   const failures = result.samples.filter((sample) => !sample.ok);
   if (failures.length) {
     lines.push('', '## Failures', '');
-    for (const sample of failures) lines.push(`- Run ${sample.warmup ? `W${sample.index}` : sample.index}: ${sample.error || sample.stderr || sample.stopReason || `exit ${sample.exitCode}`}`);
+    for (const sample of failures) {
+      const reasons = [];
+      if (sample.timedOut) reasons.push(`timed out after ${result.timeoutMs} ms`);
+      if (sample.signal) reasons.push(sample.signal);
+      if (sample.exitCode) reasons.push(`exit ${sample.exitCode}`);
+      const detail = sample.error || sample.stderr;
+      if (detail || !reasons.length) reasons.push(detail || sample.stopReason);
+      lines.push(`- Run ${sample.warmup ? `W${sample.index}` : sample.index}: ${reasons.join(', ')}`);
+    }
   }
   return lines.join('\n');
 }
@@ -280,7 +297,7 @@ function help() {
 export async function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
   if (options.help) return console.log(help());
-  console.error(`Benchmark sends ${options.warmup + options.runs} requests to ${options.provider}/${options.model}; quota and charges may apply.`);
+  if (!options.dryRun) console.error(`Benchmark sends ${options.warmup + options.runs} requests to ${options.provider}/${options.model}; quota and charges may apply.`);
   const samples = [];
   for (let index = 1; index <= options.warmup + options.runs; index++) {
     const warmup = index <= options.warmup;
@@ -292,7 +309,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (!result.aggregate.successfulRuns) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     console.error(`test-tps: ${error.message}`);
     process.exitCode = 1;

@@ -19,6 +19,8 @@ This is the reference. Adapt the patterns to your stack; keep the contract ident
 // floor-guard.mjs — diff-scoped enforcement of the CONSTRAINTS.md floor.
 // Usage: node floor-guard.mjs [--base <ref>]   (default base: origin/main)
 import { execFileSync } from 'node:child_process';
+import { relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const base = (() => {
   const i = process.argv.indexOf('--base');
@@ -39,18 +41,19 @@ const bail = (msg) => { console.error('floor-guard: ' + msg); process.exit(2); }
 const top = git(['rev-parse', '--show-toplevel'])?.trim();
 if (!top) bail('not inside a git work tree');
 process.chdir(top);
+const self = relative(top, fileURLToPath(import.meta.url)).split(sep).join('/');
 
 // Merge base; bail to exit 2 rather than pretending a shallow/rootless clone is clean.
 const mergeBase = git(['merge-base', base, 'HEAD'])?.trim();
 if (!mergeBase) bail('no merge base against ' + base);
 
 // Unified diff plus untracked files (git diff alone cannot see new files).
-const tracked = git(['diff', '--unified=0', mergeBase, '--']);
+const tracked = git(['diff', '--no-prefix', '--unified=0', mergeBase, '--']);
 if (tracked === null) bail('could not diff against ' + mergeBase);
 const untrackedFiles = git(['ls-files', '--others', '--exclude-standard']);
 if (untrackedFiles === null) bail('could not list untracked files');
 const untracked = untrackedFiles.split('\n').filter(Boolean).map((f) => {
-  const d = git(['diff', '--no-index', '--unified=0', '/dev/null', f], { diffExit: true });
+  const d = git(['diff', '--no-prefix', '--no-index', '--unified=0', '/dev/null', f], { diffExit: true });
   if (d === null) bail('could not diff untracked file ' + f);
   return d;
 }).join('\n');
@@ -61,15 +64,14 @@ const diff = tracked + '\n' + untracked;
 // `-- comment` is a change, not a header. Both headers name the file, so a deletion
 // (`+++ /dev/null`) keeps its name.
 const added = [], removed = [], deleted = [];
-const pathOf = (s) => s.replace(/^[ab]\//, '');
 let file = '', oldFile = '', inHeader = false;
 for (const line of diff.split('\n')) {
   if (line.startsWith('diff ')) inHeader = true;
   else if (line.startsWith('@@')) inHeader = false;
   else if (inHeader) {
-    if (line.startsWith('--- ')) oldFile = pathOf(line.slice(4));
+    if (line.startsWith('--- ')) oldFile = line.slice(4).replace(/\t$/, '');
     else if (line.startsWith('+++ ')) {
-      const newFile = pathOf(line.slice(4));
+      const newFile = line.slice(4).replace(/\t$/, '');
       file = newFile === '/dev/null' ? oldFile : newFile;
       if (newFile === '/dev/null') deleted.push(file);
     }
@@ -79,7 +81,7 @@ for (const line of diff.split('\n')) {
 }
 
 const findings = [];
-const flag = (rule, f, text) => findings.push({ rule, file: f, text: text.trim().slice(0, 120) });
+const flag = (rule, file) => findings.push({ rule, file });
 const isTest = (f) => /\.(test|spec)\.|_test\.|test_/.test(f);
 const isConstraints = (f) => /CONSTRAINTS\.md$/.test(f);
 
@@ -91,17 +93,18 @@ const STUBS = /throw new (Error|NotImplemented).*[Nn]ot implemented|catch\s*\(\w
 const SKIPS = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(/;
 
 for (const { file, text } of added) {
-  if (SUPPRESSIONS.test(text)) flag('silenced-checker', file, text);
-  if (STUBS.test(text)) flag('unfinished-work', file, text);
-  if (SKIPS.test(text)) flag('test-made-easier', file, text);
-  if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) flag('new-exception', file, text);
+  if (file === self && /^const (SUPPRESSIONS|STUBS|SKIPS) = /.test(text)) continue;
+  if (SUPPRESSIONS.test(text)) flag('silenced-checker', file);
+  if (STUBS.test(text)) flag('unfinished-work', file);
+  if (SKIPS.test(text)) flag('test-made-easier', file);
+  if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) flag('new-exception', file);
 }
 
 // 2b. A test file deleted, or an assertion removed from a test file that still exists.
-for (const f of deleted) if (isTest(f)) flag('test-deleted', f, 'file deleted');
+for (const f of deleted) if (isTest(f)) flag('test-deleted', f);
 for (const { file, text } of removed) {
   if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
-    flag('assertion-removed', file, text);
+    flag('assertion-removed', file);
   }
 }
 
@@ -142,7 +145,7 @@ const addedRules = added.filter((l) => isConstraints(l.file) && ruleKey(l.text) 
 for (const r of removedRules) {
   const a = addedRules.find((x) => ruleKey(x.text) === ruleKey(r.text));
   if (!a) {
-    if (!isException(r.text)) flag('rule-removed', r.file, r.text); // dropping an exception tightens: silent
+    if (!isException(r.text)) flag('rule-removed', r.file); // dropping an exception tightens: silent
     continue;
   }
   const before = thresholds(r.text), after = thresholds(a.text);
@@ -159,12 +162,12 @@ for (const r of removedRules) {
       }
     });
   }
-  if (verdict) flag(verdict, r.file, r.text + '  ->  ' + a.text);
+  if (verdict) flag(verdict, r.file);
 }
 
 if (findings.length === 0) { console.log('floor-guard: clean'); process.exit(0); }
 console.error('floor-guard: ' + findings.length + ' floor violation(s):');
-for (const f of findings) console.error(`  [${f.rule}] ${f.file}: ${f.text}`);
+for (const f of findings) console.error(`  [${f.rule}] ${f.file}`);
 if (findings.some((f) => f.rule === 'rule-removed')) {
   console.error('\nA rule-removed finding can also mean the rule\'s label changed: rename a rule in one commit and change its thresholds in another.');
 }

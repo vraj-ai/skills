@@ -17,69 +17,36 @@ test('every skill passes structural validation', async () => {
   assert.deepEqual(violations, [], violations.map((v) => `${v.file}: ${v.detail}`).join('\n'));
 });
 
-test('descriptions containing YAML mapping separators must be quoted', async (t) => {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-yaml-'));
-  t.after(() => rm(tmp, { recursive: true, force: true }));
-  const dir = path.join(tmp, 'standalone', 'sample');
-  await mkdir(dir, { recursive: true });
-  const description = 'Save the current task: preserve enough evidence to resume later.';
-  for (const quote of ['', '"', "'"]) {
-    await writeFile(path.join(dir, 'SKILL.md'), [
-      '---', 'name: sample', 'version: 1.0.0', 'description: ' + quote + description + quote, '---',
-    ].join('\n'));
-    const { violations } = await validateSkills(tmp);
-    assert.equal(violations.filter(v => v.rule === 'description').length, quote ? 0 : 1);
-  }
-});
-
-// Regression: the retired-name gate must catch both slash invocations in
-// prose and inline-code references — a word-boundary-only pattern let
-// whitespace-prefixed slashes through.
-test('retired-name invocations are caught in prose and inline code', async () => {
-  // Names come from the shared list rather than literals: this file is a
-  // tracked file, and a literal retired name in it trips the catalogue's own
-  // retired-reference scan.
-  const RETIRED = JSON.parse(await readFile(path.join(repo, 'evals', 'retired-names.json'), 'utf8'));
-  const [slashName, tickName] = [RETIRED[0], RETIRED[RETIRED.length - 1]];
-
-  const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-validate-'));
-  const dir = path.join(tmp, 'standalone', 'fake-skill');
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, 'SKILL.md'), [
-    '---',
-    'name: fake-skill',
-    'version: 1.0.0',
-    'description: A throwaway fixture skill that exists only to exercise the retired-name invocation gate inside validate-skills.',
-    'recommended: false',
-    '---',
-    '',
-    `First run /${slashName} against the failure, then shell out to \`${tickName}\` for the merge.`,
-  ].join('\n'), 'utf8');
-
-  const { violations } = await validateSkills(tmp);
-  const retired = violations.filter((v) => v.rule === 'retired-name');
-  assert.equal(retired.length, 1, `expected one offending line, got ${JSON.stringify(violations)}`);
-});
-
-test('a relative link that does not resolve is a cross-reference violation', async () => {
-  const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-links-'));
-  const dir = path.join(tmp, 'standalone', 'linked');
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, 'SKILL.md'), [
-    '---',
-    'name: linked',
-    'version: 1.0.0',
-    'description: A fixture skill whose body links to a sibling markdown file that was never created.',
-    'recommended: false',
-    '---',
-    '',
-    'See [missing](missing.md).',
-  ].join('\n'), 'utf8');
-
-  const { violations } = await validateSkills(tmp);
-  const links = violations.filter((v) => v.rule === 'cross-reference' && v.detail.includes('missing.md'));
-  assert.equal(links.length, 1, JSON.stringify(violations));
-});
+for (const parent of ['standalone', '.cursor/skills']) {
+  test(`${parent} validates descriptions, invocation lines and relative links`, async (t) => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-validate-'));
+    t.after(() => rm(tmp, { recursive: true, force: true }));
+    const dir = path.join(tmp, parent, 'sample');
+    await mkdir(dir, { recursive: true });
+    const retired = JSON.parse(await readFile(path.join(repo, 'evals', 'retired-names.json'), 'utf8'));
+    const slash = `/${retired[0]}`;
+    const tick = `\`${retired.at(-1)}\``;
+    const description = 'Save the current task: preserve enough evidence to resume later.';
+    for (const quote of ['', '"', "'"]) {
+      await writeFile(path.join(dir, 'SKILL.md'), [
+        '---', 'name: sample', 'version: 1.0.0', `description: ${quote}${description}${quote}`, '---',
+        '',
+        `Run ${slash}`,
+        `Use ${tick}`,
+        `Run ${slash} then ${tick}`,
+        '[missing](missing.md) and [titled](other.md "title") and [valid](SKILL.md "title")',
+      ].join('\n'));
+      const { violations } = await validateSkills(tmp);
+      const details = rule => violations.filter(v => v.rule === rule).map(v => v.detail);
+      assert.equal(details('description').length, quote ? 0 : 1);
+      assert.deepEqual(details('retired-name'), [7, 8, 9].map(n => `line ${n}: invokes a retired skill`));
+      assert.deepEqual(details('cross-reference'), [
+        'relative link "missing.md" does not resolve',
+        'relative link "other.md" does not resolve',
+      ]);
+    }
+  });
+}
 
 test('a route table target outside the catalogue is a cross-reference violation', async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-route-'));

@@ -59,7 +59,7 @@ Where the tracker and the repo disagree, **the repo is right**.
 If Step 2 fired, the ticket is exactly one of two things:
 
 **A. Implementation defect** — the design is sound, the code is wrong, the ticket *can* land as written.
-→ Repair with normal implementation discipline: lock the gate, reproduce, test first, smallest fix, re-gate. Apply the repair budget from Step 4, then escalate to B.
+→ Repair with normal implementation discipline: lock the gate, reproduce, test first, smallest fix, re-gate. Apply the repair budget from Step 5, then escalate to B.
 
 **B. Missing structural prerequisite** — the ticket *cannot* land as specified. A prerequisite does not exist, the seam is wrong, the plan assumed something false, or an invariant needs a boundary that is not there.
 → **Do not keep burning the ticket.** Instead:
@@ -144,12 +144,7 @@ Both records live inside the repository under change. Say clearly in the report 
 
 ## Non-negotiables
 
-- Constraints are named before code is written.
-- Spend, deploy, and purchase are separate authority — always.
-- Migrations are staged and reversible.
 - No claim of commit, push, or tracker success without proof.
-- Budget exhaustion is reported, never hidden behind a plausible-looking diff.
-- Structural blockers are recorded; greenwashing and thrashing both destroy the evidence trail the next agent needs.
 
 ## Anti-patterns
 

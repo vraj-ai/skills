@@ -4,13 +4,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 
-
-function yamlLoad(str){
-  // minimal validation: must contain key and not throw on basic parse
-  // Use dynamic import of yaml if available, else regex
-  return str;
-}
-
 test('pr-review skill exists with correct frontmatter', async () => {
   const p = path.join(process.cwd(), 'standalone/pr-review/SKILL.md');
   assert.ok(existsSync(p), 'SKILL.md exists');
@@ -19,7 +12,7 @@ test('pr-review skill exists with correct frontmatter', async () => {
   assert.match(txt, /version:\s*1\.0\.0/);
 });
 
-test('templates exist and are valid YAML with required triggers and permissions', async () => {
+test('templates declare required triggers and permissions', async () => {
   const root = path.join(process.cwd(), 'standalone/pr-review/templates');
   for (const f of ['pr-review.yml', 'pr-fix.yml', 'review.yml']) {
     const p = path.join(root, f);

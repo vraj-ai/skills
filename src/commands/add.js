@@ -1,31 +1,31 @@
 import { discoverSkills } from '../discovery.js';
-import { resolveClosure } from '../deps.js';
-import { installOne } from '../install.js';
+import { recommendedNames } from '../selection.js';
+import { dependencyMessage, resolveClosure } from '../deps.js';
+import { blockedDestinations, installOne } from '../install.js';
 import { readManifest, writeManifest } from '../manifest.js';
 import { readConfig, writeConfig } from '../config.js';
 
 export async function runAdd({ names, repoRoot, installRoot, targets }) {
-  const { skills, warnings: discoveryWarnings } = await discoverSkills(repoRoot);
+  const { skills, warnings: messages } = await discoverSkills(repoRoot);
 
   const missing = names.filter((n) => !skills.has(n));
   if (missing.length > 0) {
     return {
       ok: false,
       results: [],
-      messages: [`unknown skill(s): ${missing.join(', ')}`],
-      discoveryWarnings,
+      messages: [...messages, `unknown skill(s): ${missing.join(', ')}`],
+      linkFailures: [],
     };
   }
 
   const { order, errors } = resolveClosure(skills, names);
-  const messages = [...discoveryWarnings];
   for (const err of errors) {
-    if (err.cycle) {
-      messages.push(`dependency cycle detected: ${err.cycle.join(' -> ')} — nothing in this cycle was installed`);
-    } else if (err.missing) {
-      messages.push(`unknown dependency "${err.missing}" referenced — that branch was skipped`);
-    }
+    const impact = err.cycle ? 'nothing in this cycle was installed' : 'that branch was skipped';
+    messages.push(`${dependencyMessage(err)} — ${impact}`);
   }
+
+  const blocked = await blockedDestinations(installRoot, order);
+  if (blocked) return blocked;
 
   const manifest = await readManifest(installRoot);
   const results = [];
@@ -39,25 +39,15 @@ export async function runAdd({ names, repoRoot, installRoot, targets }) {
     messages.push(...warnings.map((w) => `${name}: ${w}`));
     linkFailures.push(...failures);
   }
+  if (!results.length) return { ok: false, results, messages, linkFailures };
   await writeManifest(installRoot, manifest);
 
-  // A stored selection is init's install list — a later plain `init` would
-  // otherwise retire what `add` just installed. No selection stored, or the
-  // 'all' sentinel, already covers everything, so there's nothing to add to.
-  // The 'recommended' sentinel does NOT cover an opt-in skill, so it has to
-  // become an explicit list here: the tier as it stands today plus what was
-  // just added. That gives up the tier subscription, which is the cost of
-  // pinning a skill the tier does not include.
+  // Pin the tier only when a requested opt-in root actually installed.
+  // Dependencies of recommended roots are already included on the next init.
   const { selection: storedSelection } = await readConfig(installRoot);
   if (storedSelection === 'recommended') {
-    // Adding a skill the tier already covers changes nothing, so keep the
-    // subscription rather than freezing it for a no-op. Only the requested
-    // names decide that: a recommended root can pull an opt-in dependency
-    // into the closure, and init installs that closure anyway, so it must
-    // not end the subscription.
-    const tier = new Set([...skills.values()].filter((s) => s.recommended).map((s) => s.name));
-    const outsideTier = names.filter((n) => !tier.has(n));
-    if (outsideTier.length > 0) {
+    const tier = new Set(recommendedNames(skills));
+    if (results.some(({ name, status }) => status !== 'drifted' && names.includes(name) && !tier.has(name))) {
       await writeConfig(installRoot, { selection: [...new Set([...tier, ...order])] });
     }
   } else if (Array.isArray(storedSelection)) {
@@ -68,7 +58,6 @@ export async function runAdd({ names, repoRoot, installRoot, targets }) {
     ok: errors.length === 0 && linkFailures.length === 0,
     results,
     messages,
-    discoveryWarnings,
     linkFailures,
   };
 }

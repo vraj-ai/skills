@@ -5,18 +5,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discoverSkills } from '../src/discovery.js';
-import { skillPath } from './helpers.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// #75: the consolidated catalogue. Seven core pipeline skills stay separate;
-// the rest are independent disciplines. Three former standalone skills
-// (gauntlet-loop, github-workflow, multi-agent-review) were cut here.
-// #78 adds the manual model-throughput benchmark.
-// Later additions: the merge loop (land), read-only and failure work
-// (investigate, debug), session continuity (resume-work), the intent router
-// (route), the principles/ bucket the delivery skills compose, and the Three.js
-// game workflow (game-dev-workflow).
 const EXPECTED_KEPT = new Set([
   'ship',
   'grill',
@@ -47,13 +38,6 @@ const EXPECTED_KEPT = new Set([
   'ship-record',
 ]);
 
-const CORE = new Set([
-  'grill',
-  'issues',
-  'ship',
-  'snapshot',
-]);
-
 // Every skill this repo has ever shipped under another name lives in
 // evals/retired-names.json — the single source shared with
 // scripts/validate-skills.mjs. A tracked file that still invokes one by /name
@@ -72,13 +56,10 @@ function trackedFiles() {
     .filter((line) => line && !line.startsWith('CONTEXT/') && !line.startsWith('third-party/'));
 }
 
-test('the catalogue is exactly the 25 kept skills, with the 4 core skills separate', async () => {
+test('the catalogue contains exactly the expected skills', async () => {
   const { skills, warnings } = await discoverSkills(repo);
   assert.deepEqual(warnings, []);
   assert.deepEqual(new Set(skills.keys()), EXPECTED_KEPT);
-  for (const name of CORE) {
-    assert.ok(skills.has(name), `core skill is not a separate skill: ${name}`);
-  }
 });
 
 test('every declared dependency resolves to a kept skill', async () => {
@@ -130,11 +111,12 @@ test('no tracked file invokes a retired skill by /name or `name`', async () => {
       throw error;
     });
     if (content === null) continue;
+    const spans = content.match(/`[^`\n]+`/g) ?? [];
     for (const name of RETIRED) {
       const slash = new RegExp(`(?<![\\w/-])/(${name})(?![\\w-])`);
       const backticked = new RegExp(`\`[^\`]*\\b(${name})\\b[^\`]*\``);
       if (slash.test(content)) offences.push(`${file}: slash invocation of retired skill ${name}`);
-      if (backticked.test(content)) offences.push(`${file}: backticked reference to retired skill ${name}`);
+      if (spans.some(span => backticked.test(span))) offences.push(`${file}: backticked reference to retired skill ${name}`);
     }
   }
   assert.deepEqual(offences, []);

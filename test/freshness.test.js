@@ -31,6 +31,23 @@ test('an installed CLI reports skills and code that differ from main under the s
   assert.equal(stale.state, 'differs');
   assert.match(stale.text, /CLI, ship/);
 
+  assert.match((await check([])).text, /differs from main \(ship\)/);
+  for (const [folder, expected] of [
+    ['delivery/ship/references', 'ship'],
+    ['bin', 'CLI'],
+    ['src/commands', 'CLI'],
+    ['delivery/land', null],
+    ['test', null],
+  ]) {
+    const file = path.join(repoRoot, folder, 'removed');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, 'old');
+    const result = await check(main);
+    if (expected) assert.equal(result.text, `source: differs from main (${expected})`);
+    else assert.equal(result.state, 'current');
+    await fs.unlink(file);
+  }
+
   assert.equal((await check(main, { truncated: true })).state, 'unknown');
   const offline = await checkFreshness({ repoRoot, skillDirs: [dir], fetchImpl: async () => { throw new Error('no network'); } });
   assert.equal(offline.state, 'unknown');

@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';

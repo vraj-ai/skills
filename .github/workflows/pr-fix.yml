@@ -39,14 +39,19 @@ jobs:
             OWNER|MEMBER|COLLABORATOR) ;;
             *) echo "skip=unauthorized" >> "$GITHUB_OUTPUT"; echo "Only repository collaborators may run /fix." | tee /tmp/skip.md; exit 0 ;;
           esac
-          if ! IS_FORK=$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository); then
+          metadata_error() {
             echo "skip=metadata-error" >> "$GITHUB_OUTPUT"
-            echo "I couldn't verify the PR repository, so /fix stopped without changing the branch." | tee /tmp/skip.md
+            echo "I couldn't verify the PR metadata, so /fix stopped without changing the branch." | tee /tmp/skip.md
             exit 0
-          fi
-          if [ "$IS_FORK" = "true" ]; then echo "skip=fork" >> "$GITHUB_OUTPUT"; echo "Fork PR — cannot push with GITHUB_TOKEN" | tee /tmp/skip.md; exit 0; fi
-          LABELS=$(gh pr view $PR --json labels --jq '.labels[].name' 2>/dev/null || true)
-          COUNT=$(echo "$LABELS" | grep -c "vskills-fix-" || true); COUNT=${COUNT:-0}
+          }
+          set -o pipefail
+          META=$(gh pr view "$PR" --json isCrossRepository,labels) || metadata_error
+          case "$(jq -r '.isCrossRepository | booleans' <<< "$META")" in
+            true) echo "skip=fork" >> "$GITHUB_OUTPUT"; echo "Fork PR — cannot push with GITHUB_TOKEN" | tee /tmp/skip.md; exit 0 ;;
+            false) ;;
+            *) metadata_error ;;
+          esac
+          COUNT=$(jq -e '.labels | arrays | map(.name | select(startswith("vskills-fix-"))) | length' <<< "$META") || metadata_error
           if [ "$COUNT" -ge 3 ]; then
             echo "skip=cap" >> "$GITHUB_OUTPUT"
             printf '%s\n' '<!-- vskills-pr-review -->' '⚠️ Fix loop cap reached (3). Added `needs-human` label.' > /tmp/cap.md
@@ -55,13 +60,23 @@ jobs:
             exit 0
           fi
           COMMENT_ID=${{ github.event.comment.id }}
-          if gh api --paginate repos/${{ github.repository }}/issues/$PR/comments --jq '.[].body' 2>/dev/null | grep -Fq "<!-- fix:$COMMENT_ID -->"; then echo "skip=dedupe" >> "$GITHUB_OUTPUT"; exit 0; fi
+          MATCHES=$(gh api --paginate "repos/${{ github.repository }}/issues/$PR/comments" |
+            jq -es --arg marker "<!-- fix:$COMMENT_ID -->" '
+              select(length > 0 and all(.[]; type == "array")) |
+              map(.[] | .body | select(contains($marker))) | length') || metadata_error
+          if [ "$MATCHES" -gt 0 ]; then echo "skip=dedupe" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
 
       - name: Stage trusted fix assets
         if: steps.guard.outputs.skip == 'false'
+        env:
+          REVIEW_API_BASE: ${{ vars.REVIEW_API_BASE }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
         run: |
+          CONFIG=.vskills/review.yml
+          [ -f "$CONFIG" ] || CONFIG=.github/review.yml
+          node .vskills/pr-review/parse-review-config.mjs "$CONFIG" /tmp/review-config.json
           mkdir -p /tmp/vskills-pr-review
           cp .vskills/pr-review/fix.md /tmp/vskills-pr-review/fix.md
           cp .vskills/pr-review/parse-fix-response.mjs /tmp/vskills-pr-review/parse-fix-response.mjs
@@ -79,7 +94,6 @@ jobs:
 
       - name: Collect context for fix
         if: steps.guard.outputs.skip == 'false'
-        id: ctx
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMMENT_BODY: ${{ github.event.comment.body }}
@@ -101,7 +115,6 @@ jobs:
           } > /tmp/context.md
           head -c 8000 /tmp/context.md > /tmp/context-trunc.md
           wc -c /tmp/diff-trunc.patch /tmp/context-trunc.md /tmp/last-review.md 2>&1 | head -n 10
-          echo "has_context=true" >> "$GITHUB_OUTPUT"
 
       - name: Call fix LLM (talk + patch)
         if: steps.guard.outputs.skip == 'false'
@@ -109,8 +122,6 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MODEL: ${{ vars.REVIEW_MODEL }}
-          API_BASE: ${{ vars.REVIEW_API_BASE }}
         run: |
           COMMENT_BODY=$(cat /tmp/fix-comment.txt)
           SYSTEM=$(cat /tmp/vskills-pr-review/fix.md)
@@ -118,42 +129,30 @@ jobs:
           DIFF=$(head -c 10000 /tmp/diff-trunc.patch 2>/dev/null)
           REVIEW=$(head -c 4000 /tmp/last-review.md 2>/dev/null)
           SYMBOLS=$(head -c 2000 /tmp/symbols.txt 2>/dev/null)
-          if [ -z "$OPENROUTER_API_KEY" ] && [ -z "$OPENAI_API_KEY" ]; then
-            echo "has_llm=false" >> "$GITHUB_OUTPUT"
-            printf '%s\n' '<!-- vskills-pr-review -->' '' "Hey, you said: $COMMENT_BODY" '' "I don't have an LLM key configured, so I can't generate a patch. Set \`OPENROUTER_API_KEY\` as a repository secret and run \`/fix\` again." '' '<!-- fix:${{ github.event.comment.id }} -->' > /tmp/fix-reply.md
-            echo "reply_file=/tmp/fix-reply.md" >> "$GITHUB_OUTPUT"
+          case "$(jq -r '.model.secretName' /tmp/review-config.json)" in
+            OPENROUTER_API_KEY) API_KEY="$OPENROUTER_API_KEY" ;;
+            OPENAI_API_KEY) API_KEY="$OPENAI_API_KEY" ;;
+            *) API_KEY="" ;;
+          esac
+          if [ -z "$API_KEY" ]; then
+            printf '%s\n' '<!-- vskills-pr-review -->' '' "Hey, you said: $COMMENT_BODY" '' "Model calls are disabled or the configured key is missing. Check the base review settings and repository secrets." '' '<!-- fix:${{ github.event.comment.id }} -->' > /tmp/fix-reply.md
             echo "has_patch=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          API_KEY="$OPENROUTER_API_KEY"
-          if [ -z "$API_KEY" ]; then API_KEY="$OPENAI_API_KEY"; fi
-          BASE="$API_BASE"
-          if [ -z "$BASE" ]; then BASE="https://openrouter.ai/api/v1"; fi
-          MOD="$MODEL"
-          if [ -z "$MOD" ]; then MOD="z-ai/glm-5.3-flash"; fi
+          BASE=$(jq -er '.model.baseUrl' /tmp/review-config.json)
+          MODEL=$(jq -er '.model.model' /tmp/review-config.json)
           PARSER=/tmp/vskills-pr-review/parse-fix-response.mjs
           USER_MSG="User /fix comment:\n$COMMENT_BODY\n\nLast review:\n$REVIEW\n\nDiff (truncated):\n$DIFF\n\nSymbols:\n$SYMBOLS"
           VALID=false
-          TRIED='|'
-          for CANDIDATE in "$MOD" z-ai/glm-5.3-flash deepseek/deepseek-v4-flash-0731 meta/muse-spark-1.2-contributor tencent/hy4-preview qwen/qwen3.8-flash; do
-            case "$TRIED" in *"|$CANDIDATE|"*) continue ;; esac
-            TRIED="$TRIED$CANDIDATE|"
-            case "$CANDIDATE" in qwen/*|tencent/*) EFFORT=none ;; *) EFFORT=low ;; esac
-            PAYLOAD=$(jq -n --arg sys "$SYSTEM" --arg ctx "$CONTEXT" --arg user "$USER_MSG" --arg model "$CANDIDATE" --arg effort "$EFFORT" '{model: $model, temperature: 0.2, max_tokens: 3500, reasoning: {effort: $effort}, response_format: {type: "json_object"}, messages: [{role:"system", content: $sys}, {role:"user", content: ("Repo context:\n" + $ctx + "\n\n" + $user)}]}')
-            if curl -sS --fail-with-body --connect-timeout 10 --max-time 60 "$BASE/chat/completions" -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -H "HTTP-Referer: https://github.com/vraj-ai/skills" -H "X-Title: vskills-fix" -d "$PAYLOAD" -o /tmp/fix-raw.json; then
-              if node "$PARSER" /tmp/fix-raw.json /tmp/fix-content.json 2>/tmp/fix-parse-error.txt; then
-                VALID=true
-                echo "model=$CANDIDATE" >> "$GITHUB_OUTPUT"
-                break
-              fi
+          PAYLOAD=$(jq -n --arg sys "$SYSTEM" --arg ctx "$CONTEXT" --arg user "$USER_MSG" --arg model "$MODEL" '{model: $model, temperature: 0.2, max_tokens: 3500, response_format: {type: "json_object"}, messages: [{role:"system", content: $sys}, {role:"user", content: ("Repo context:\n" + $ctx + "\n\n" + $user)}]}')
+          if curl -sS --fail-with-body --connect-timeout 10 --max-time 60 "$BASE/chat/completions" -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -H "HTTP-Referer: https://github.com/vraj-ai/skills" -H "X-Title: vskills-fix" -d "$PAYLOAD" -o /tmp/fix-raw.json; then
+            if node "$PARSER" /tmp/fix-raw.json /tmp/fix-content.json 2>/tmp/fix-parse-error.txt; then
+              VALID=true
             fi
-            printf '* `%s` did not return valid fix JSON.\n' "$CANDIDATE" >> "$GITHUB_STEP_SUMMARY"
-          done
+          fi
           if [ "$VALID" != true ]; then
-            printf '%s\n' '<!-- vskills-pr-review -->' '' "I understood your request: $COMMENT_BODY" '' "I couldn't generate a safe patch because the configured models did not return valid fix JSON. I did not change the branch. Please run \`/fix\` again." '' '<!-- fix:${{ github.event.comment.id }} -->' > /tmp/fix-reply.md
-            echo "reply_file=/tmp/fix-reply.md" >> "$GITHUB_OUTPUT"
+            printf '%s\n' '<!-- vskills-pr-review -->' '' "I understood your request: $COMMENT_BODY" '' "I couldn't generate a safe patch because the configured model did not return valid fix JSON. I did not change the branch. Please run \`/fix\` again." '' '<!-- fix:${{ github.event.comment.id }} -->' > /tmp/fix-reply.md
             echo "has_patch=false" >> "$GITHUB_OUTPUT"
-            echo "has_llm=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           REPLY=$(jq -r '.reply // empty' /tmp/fix-content.json)
@@ -177,12 +176,9 @@ jobs:
           if [ -n "$PATCH" ]; then
             printf '%s\n' "$PATCH" > /tmp/fix.patch
             echo "has_patch=true" >> "$GITHUB_OUTPUT"
-            echo "patch_file=/tmp/fix.patch" >> "$GITHUB_OUTPUT"
           else
             echo "has_patch=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "reply_file=/tmp/fix-reply.md" >> "$GITHUB_OUTPUT"
-          echo "has_llm=true" >> "$GITHUB_OUTPUT"
 
       - name: Apply patch if any
         if: steps.guard.outputs.skip == 'false' && steps.fix_llm.outputs.has_patch == 'true'

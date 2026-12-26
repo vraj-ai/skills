@@ -1,107 +1,66 @@
-// The Verdicts section of a ship record: one row per PR.
-//
-// The tool owns these rows; the model owns everything else in the record,
-// including any prose it writes inside this section. Rewriting the section
-// therefore keeps every line that is not this PR's row, and only the header,
-// the rule, and the row itself are generated.
+// The tool owns the verdict header, its separator and one row per PR.
+// Prose and other tables in the section belong to the author.
 const HEADER = '| PR | By | At | Base | Patch-id |';
 const RULE = '|---|---|---|---|---|';
 
 function cellsOf(line) {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith('|')) return null;
-  return trimmed.split('|').slice(1, -1).map((cell) => cell.trim());
+  return line.trim().split('|').slice(1, -1).map(cell => cell.trim());
 }
 
-function isRule(cells) {
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
-}
+const columns = cellsOf(HEADER).join('|').toLowerCase();
 
-function isHeader(cells) {
-  return cells[0]?.toUpperCase() === 'PR';
-}
-
-function rowPr(cells) {
-  if (cells.length < 5 || isRule(cells) || isHeader(cells)) return null;
-  const pr = Number(cells[0]);
-  return Number.isInteger(pr) && pr > 0 ? pr : null;
+function verdictSection(lines) {
+  const section = lines.findIndex(line => /^##\s+Verdicts\s*$/.test(line.trim()));
+  if (section === -1) return null;
+  const owned = new Set();
+  const rows = [];
+  let header = -1;
+  let start = section + 1;
+  while (start < lines.length && !lines[start].trim()) start++;
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (/^##\s/.test(line)) break;
+    if (!line.startsWith('|')) continue;
+    const cells = cellsOf(line);
+    if (cells.join('|').toLowerCase() === columns) {
+      if (header === -1) header = i;
+      owned.add(i);
+    } else if (i === header + 1 && cells.length === 5 && cells.every(cell => /^:?-{3,}:?$/.test(cell))) {
+      owned.add(i);
+    } else {
+      const [number, by, at, base, patchId] = cells;
+      const pr = Number(number);
+      if (cells.length !== 5 || !Number.isInteger(pr) || pr <= 0) continue;
+      // Older writers could leave a generated row below prose or another table.
+      if (!owned.has(i - 1) && !(/^(agent|human|bot):/.test(by) && /^v\d+:[a-f0-9]+$/.test(patchId))) continue;
+      owned.add(i);
+      rows.push({ index: i, verdict: { pr, by, at, base, patchId } });
+    }
+  }
+  return { start: header === -1 ? start : header, owned, rows };
 }
 
 export function parseVerdicts(text) {
-  const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^##\s+Verdicts\s*$/.test(line.trim()));
-  if (start === -1) return [];
-  const rows = [];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line.trim().startsWith('## ')) break;
-    const cells = cellsOf(line);
-    if (!cells) continue;
-    const pr = rowPr(cells);
-    if (pr === null) continue;
-    rows.push({ pr, by: cells[1], at: cells[2], base: cells[3], patchId: cells[4] });
-  }
-  return rows;
+  return verdictSection(text.split(/\r?\n/))?.rows.map(row => row.verdict) ?? [];
 }
 
 export function findVerdict(text, pr) {
   return parseVerdicts(text).find((row) => row.pr === Number(pr)) || null;
 }
 
-// Replace the row for this PR, or add the section. Prose anywhere in the
-// section survives: an agent may explain what it re-reviewed, and losing that
-// would be a silent edit to the record it wrote.
 export function upsertVerdict(text, verdict) {
   const row = `| ${verdict.pr} | ${verdict.by} | ${verdict.at} | ${verdict.base} | ${verdict.patchId} |`;
+  const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^##\s+Verdicts\s*$/.test(line.trim()));
-
-  if (start === -1) {
-    const trimmed = text.replace(/\s*$/, '');
-    return `${trimmed}\n\n## Verdicts\n${HEADER}\n${RULE}\n${row}\n`;
+  const section = verdictSection(lines);
+  if (!section) {
+    return [text.replace(/(\r?\n)*$/, ''), '', '## Verdicts', HEADER, RULE, row, ''].join(newline);
   }
 
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i += 1) {
-    if (lines[i].trim().startsWith('## ')) { end = i; break; }
-  }
-
-  const kept = [];
-  let sawHeader = false;
-  let sawRule = false;
-  let lastTableLine = -1;
-  for (const line of lines.slice(start + 1, end)) {
-    const cells = cellsOf(line);
-    if (cells && isRule(cells)) {
-      if (sawRule) continue;
-      sawRule = true;
-      sawHeader = sawHeader || true;
-      kept.push(RULE);
-      lastTableLine = kept.length - 1;
-      continue;
-    }
-    if (cells && isHeader(cells)) {
-      if (sawHeader && sawRule) continue;
-      sawHeader = true;
-      kept.push(HEADER);
-      lastTableLine = kept.length - 1;
-      continue;
-    }
-    if (cells && rowPr(cells) === Number(verdict.pr)) continue;
-    kept.push(line);
-    if (cells) lastTableLine = kept.length - 1;
-  }
-
-  if (!sawHeader || !sawRule) {
-    const lead = kept.findIndex((line) => line.trim() !== '');
-    const insertAt = lead === -1 ? 0 : lead;
-    kept.splice(insertAt, 0, HEADER, RULE);
-    lastTableLine = insertAt + 1;
-  }
-
-  const at = lastTableLine === -1 ? 0 : lastTableLine + 1;
-  kept.splice(at, 0, row);
-
-  const rebuilt = [...lines.slice(0, start + 1), ...kept, ...lines.slice(end)];
-  return `${rebuilt.join('\n').replace(/\s*$/, '')}\n`;
+  const { start, owned, rows } = section;
+  const kept = rows.filter(item => item.verdict.pr !== Number(verdict.pr)).map(item => lines[item.index]);
+  const before = lines.slice(0, start).filter((_, i) => !owned.has(i));
+  const after = lines.slice(start).filter((_, i) => !owned.has(start + i));
+  if (!after.length || after[0].trim()) after.unshift('');
+  return [...before, HEADER, RULE, ...kept, row, ...after].join(newline);
 }

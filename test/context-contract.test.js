@@ -22,9 +22,8 @@ test('handoff compaction and delivery remain separate contracts', async () => {
     read('README.md'),
   ]);
 
-  assert.match(pushHandoff, /Handoff boundaries/);
-  assert.match(pushHandoff, /A handoff never implies a push/);
-  assert.match(pushHandoff, /remote SHA/);
-  assert.match(readme, /push-handoff` is the explicit/);
+  assert.match(pushHandoff, /compaction[^.]*\.\s*[^.]*does not commit or push/i);
+  assert.match(pushHandoff, /push only when[^.]*explicitly authorized/i);
+  assert.match(readme, /push-handoff`[^.]*remote SHA[^.]*authorized/i);
 });
 

@@ -189,9 +189,7 @@ exponential backoff to 8s, then surface a retryable error to the caller` is.
 ## Non-negotiables
 
 - One ticket per run.
-- Gate locked before the first edit, re-run after the last.
 - Red before green, or a stated justified exception.
-- Test the production seam, not a parallel fake path.
 - Never claim a command passed without running it.
 - Unrelated dirty files are sacred — stage only ticket-owned paths.
 - Nothing written outside the repository under work.

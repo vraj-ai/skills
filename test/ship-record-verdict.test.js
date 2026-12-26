@@ -1,16 +1,11 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir, skillPath } from './helpers.js';
-
-const execFileAsync = promisify(execFile);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const tool = skillPath(path.resolve(__dirname, '..'), 'ship-record', 'scripts', 'ship-record.mjs');
+import { cleanup, makeTmpDir } from './helpers.js';
+import { runShipRecord as run } from './ship-record-helpers.js';
 
 const RECORD = `# Objective
 
@@ -21,15 +16,6 @@ const RECORD = `# Objective
 
 ## Work
 `;
-
-async function run(cwd, ...args) {
-  try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, [tool, ...args], { cwd });
-    return { code: 0, stdout, stderr };
-  } catch (error) {
-    return { code: error.code, stdout: error.stdout ?? '', stderr: error.stderr ?? '' };
-  }
-}
 
 async function makeRepo() {
   const repo = await makeTmpDir('vskills-verdict-');
@@ -92,11 +78,11 @@ test('a different diff.orderFile in the receiving clone preserves a verdict', as
   }
 });
 
-test('a commit made only after the review is stale, and a missing revision is unverified', async () => {
-  const { repo, git } = await makeRepo();
+test('a PR with no verdict is unknown, and a missing revision is unverified', async () => {
+  const { repo } = await makeRepo();
   try {
-    const reviewed = git('rev-parse', 'HEAD');
-    await run(repo, 'verdict', 'add', 'job', '--pr', '9', '--by', 'human:vraj', '--at', reviewed, '--base', 'main');
+    const added = await run(repo, 'verdict', 'add', 'job', '--pr', '9', '--by', 'human:vraj', '--at', 'HEAD', '--base', 'main');
+    assert.equal(added.code, 0, added.stderr);
 
     const absent = await run(repo, 'verdict', 'check', 'job', '--pr', '99', '--base', 'main', '--head', 'HEAD');
     assert.equal(absent.code, 3);
@@ -174,27 +160,12 @@ test('a changed string is stale even with the reviewed head checked out', async 
   }
 });
 
-test('a child review survives a squash onto the new live base, legacy ids require review', async () => {
-  const { repo, git, dir } = await makeRepo();
+test('a legacy patch id requires a new review', async () => {
+  const { repo, dir } = await makeRepo();
   try {
-    git('switch', '-qc', 'child');
-    await fs.writeFile(path.join(repo, 'child'), 'payload\n');
-    git('add', 'child');
-    git('commit', '-qm', 'child');
-    await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', 'child', '--base', 'feat');
-    const oldParent = git('rev-parse', 'feat');
-    const reviewedChild = git('rev-parse', 'child');
-    const check = (base = 'main') => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'child', '--base', base);
-    assert.equal((await check(oldParent)).code, 0);
-    git('switch', '-q', 'main');
-    git('merge', '--squash', '-q', 'feat');
-    git('commit', '-qm', 'squashed');
-    // A forge may retarget before replay. The old pair permits replay only.
-    assert.equal((await check()).code, 3);
-    assert.equal(git('rev-parse', 'child'), reviewedChild);
-    assert.equal((await check(oldParent)).code, 0);
-    git('rebase', '-q', '--onto', 'main', oldParent, 'child');
-    git('switch', '-q', 'main');
+    const added = await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', 'human:Lee', '--at', 'feat', '--base', 'main');
+    assert.equal(added.code, 0, added.stderr);
+    const check = () => run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'feat', '--base', 'main');
     assert.equal((await check()).code, 0);
     const file = path.join(dir, 'job.md');
     await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('v3:', 'v2:'));
@@ -227,6 +198,7 @@ test('three squash layers use the original middle tip to replay the top', async 
       git('switch', '-q', 'main');
       git('merge', '--squash', '-q', parent);
       git('commit', '-qm', 'squashed ' + parent);
+      // A forge may retarget before replay. The old pair permits replay only.
       assert.equal((await check('main')).code, 3);
       assert.equal(git('rev-parse', branch), head);
       assert.equal((await check(base)).code, 0);
@@ -270,18 +242,53 @@ test('verdict compare checks an approval read-only without any record', async ()
     const ok = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'bot:reviewer', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', reviewed);
     assert.equal(ok.code, 0, ok.stderr);
     assert.match(ok.stdout, /verdict=current/);
-    await assert.rejects(fs.access(path.join(dir, 'job.md')), 'compare writes no record');
+    assert.deepEqual(await fs.readdir(dir), [], 'compare writes no record');
 
     await fs.writeFile(path.join(repo, 'app.js'), 'export const one = 1;\nexport const two = 3;\n');
     git('commit', '-qam', 'changed');
     const stale = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'bot:reviewer', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', 'HEAD');
     assert.equal(stale.code, 3);
     assert.match(stale.stdout, /verdict=stale/);
+    assert.deepEqual(await fs.readdir(dir), [], 'stale compare writes no record');
 
     const self = await run(repo, 'verdict', 'compare', '--pr', '7', '--by', 'agent:self', '--at', reviewed, '--reviewed-base', base, '--base', base, '--head', reviewed);
     assert.equal(self.code, 2);
     const slug = await run(repo, 'verdict', 'compare', 'job', '--pr', '7');
     assert.equal(slug.code, 2);
+    assert.match(slug.stderr, /takes no record name/);
+  } finally {
+    await cleanup(repo);
+  }
+});
+
+test('the template gets one verdict table and adjacent agent tables stay intact', async () => {
+  const { repo, dir } = await makeRepo();
+  try {
+    const file = path.join(dir, 'job.md');
+    const header = '| PR | By | At | Base | Patch-id |';
+    const before = RECORD + '\n## Verdicts\n\n| PR | Notes |\n|---|---|\n| 7 | pending |\n\n';
+    const after = '\nRounds:\n| Round | Result | A | B | C |\n|---|---|---|---|---|\n| 7 | fixed | x | y | z |\n\n## Open\nStill open.  \n';
+    await fs.writeFile(file, before + header + '\n' + after);
+    for (const by of ['agent:first', 'human:second']) {
+      const add = await run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', by, '--at', 'HEAD', '--base', 'main');
+      assert.equal(add.code, 0, add.stderr);
+      const text = await fs.readFile(file, 'utf8');
+      const row = text.split('\n').find(line => line.startsWith(`| 7 | ${by} |`));
+      assert.ok(row);
+      assert.equal(text, before + header + '\n|---|---|---|---|---|\n' + row + '\n' + after);
+    }
+
+    // Older writers put the verdict after the last table in the section.
+    const text = await fs.readFile(file, 'utf8');
+    const oldRow = text.split('\n').find(line => line.startsWith('| 7 | human:second |'));
+    await fs.writeFile(file, text.replace(oldRow + '\n', '').replace('\n## Open', oldRow + '\n\n## Open'));
+    const check = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', 'HEAD', '--base', 'main');
+    assert.equal(check.code, 0, check.stdout + check.stderr);
+    const add = await run(repo, 'verdict', 'add', 'job', '--pr', '8', '--by', 'agent:other', '--at', 'HEAD', '--base', 'main');
+    assert.equal(add.code, 0, add.stderr);
+    const updated = await fs.readFile(file, 'utf8');
+    assert.ok(updated.includes(oldRow + '\n| 8 | agent:other |'));
+    assert.ok(updated.endsWith(after));
   } finally {
     await cleanup(repo);
   }

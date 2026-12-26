@@ -145,15 +145,15 @@ Use these thresholds to decide whether to advance, hold, or roll back at each st
 
 | Metric | Advance (green) | Hold and investigate (yellow) | Roll back (red) |
 |--------|-----------------|-------------------------------|-----------------|
-| Error rate | Within 10% of baseline | 10-100% above baseline | >2x baseline |
-| P95 latency | Within 20% of baseline | 20-50% above baseline | >50% above baseline |
-| Client JS errors | No new error types | New errors at <0.1% of sessions | New errors at >0.1% of sessions |
-| Business metrics | Neutral or positive | Decline <5% (may be noise) | Decline >5% |
+| Error rate | ≤1.1× baseline | >1.1× and ≤2× baseline | >2x baseline |
+| P95 latency | ≤1.2× baseline | >1.2× and ≤1.5× baseline | >50% above baseline |
+| Client JS errors | No new error types | New errors at ≤0.1% of sessions | New errors at >0.1% of sessions |
+| Business metrics | Neutral or positive | Decline ≤5% (may be noise) | Decline >5% |
 
 ### When to Roll Back
 
 Roll back immediately if:
-- Error rate increases by more than 2x baseline
+- Error rate exceeds 2× baseline
 - P95 latency increases by more than 50%
 - User-reported issues spike
 - Data integrity issues detected

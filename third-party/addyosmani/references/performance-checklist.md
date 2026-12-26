@@ -205,13 +205,11 @@ npx bundlesize
 
 ```javascript
 // Web Vitals in code
-import { onLCP, onINP, onCLS } from 'web-vitals';
+import { onLCP, onINP, onCLS } from 'web-vitals/attribution';
 onLCP(console.log);
-onINP(console.log);
 onCLS(console.log);
 
 // INP with interaction-level detail (attribution build)
-import { onINP } from 'web-vitals/attribution';
 onINP(({ value, attribution }) => {
   const { interactionTarget, inputDelay, processingDuration, presentationDelay } = attribution;
   console.log({ value, interactionTarget, inputDelay, processingDuration, presentationDelay });

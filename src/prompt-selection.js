@@ -1,10 +1,6 @@
-// Pure decision logic for the interactive `vskills init` picker, split out
-// of bin/vskills.js so it's unit-testable without driving readline/stdin
-// (bin's repoRoot/installRoot are module-level consts and not injectable).
-
 // Splits a comma- and/or whitespace-separated list of skill names.
 export function parseNameList(raw) {
-  return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+  return raw.split(/[,\s]+/).filter(Boolean);
 }
 
 // Plain Enter (empty string) must defer to resolveSelection's own no-flag

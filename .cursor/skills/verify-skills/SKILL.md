@@ -18,7 +18,7 @@ node scripts/validate-skills.mjs
 
 That command lints every catalogue skill and this skill:
 
-- frontmatter parses, with `name`, `description`, and, for catalogue skills, a semver `version`
+- frontmatter parses with `name` and `description`. Catalogue skills require a semver `version` unless they declare a vendored `source`
 - `name` matches the directory
 - the description stays inside the routing budget
 - every `dependencies` entry names a catalogue skill

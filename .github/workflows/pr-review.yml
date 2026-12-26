@@ -32,18 +32,13 @@ jobs:
       - name: Rerun latest PR review
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
         run: |
           case "$COMMENT_AUTHOR_ASSOCIATION" in OWNER|MEMBER|COLLABORATOR) ;; *) exit 0 ;; esac
           printf '%s\n' "$COMMENT_BODY" | grep -Eqi '^[[:space:]]*@vskills[[:space:]]+(review|rerun)([[:space:]]|$)' || exit 0
-          HEAD_SHA=$(gh pr view ${{ github.event.issue.number }} --json headRefOid --jq .headRefOid)
-          RUN_ID=$(gh run list --workflow "PR Review" --commit "$HEAD_SHA" --event pull_request_target --status completed --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -n "$RUN_ID" ] && gh run rerun "$RUN_ID"; then
-            exit 0
-          fi
-          printf '%s\n' '<!-- vskills-pr-review-rerun -->' '' "I couldn't rerun a completed PR Review for \`$HEAD_SHA\`. Push a commit to start the first review." > /tmp/rerun-missing.md
-          gh pr comment ${{ github.event.issue.number }} --body-file /tmp/rerun-missing.md
+          gh workflow run pr-review.yml -f pr_number=${{ github.event.issue.number }}
 
   review:
     if: github.event_name == 'pull_request_target' || github.event_name == 'workflow_dispatch'
@@ -75,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
         run: |
-          gh pr view "$PR_NUMBER" --json number,title,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository --jq '"number=\(.number)\ntitle=\(.title)\ndraft=\(.isDraft)\nhead_sha=\(.headRefOid)\nbranch=\(.headRefName)\nbase=\(.baseRefName)\nsame_repo=\(.isCrossRepository | not)"' >> "$GITHUB_OUTPUT"
+          gh pr view "$PR_NUMBER" --json number,title,isDraft,changedFiles,baseRefOid,headRefOid,headRefName,baseRefName,isCrossRepository --jq '"number=\(.number)\ncount=\(.changedFiles)\nbase_sha=\(.baseRefOid)\ntitle=\(.title)\ndraft=\(.isDraft)\nhead_sha=\(.headRefOid)\nbranch=\(.headRefName)\nbase=\(.baseRefName)\nsame_repo=\(.isCrossRepository | not)"' >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -85,37 +80,38 @@ jobs:
 
       - name: Read review config
         id: config
+        env:
+          REVIEW_API_BASE: ${{ vars.REVIEW_API_BASE }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
         run: |
           CONFIG=/tmp/vskills-pr-review/review.yml
-          echo "path=$CONFIG" >> "$GITHUB_OUTPUT"
           PARSER=/tmp/vskills-pr-review/parse-review-config.mjs
           node "$PARSER" "$CONFIG" /tmp/review-config.json
           node - <<'JS' >> "$GITHUB_OUTPUT"
           const config = require('/tmp/review-config.json');
-          console.log(`file_limit=${config.when?.fileChangeLimit ?? 100}`);
+          const limit = config.when?.fileChangeLimit ?? 100;
+          if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid fileChangeLimit');
+          console.log(`file_limit=${limit}`);
           console.log(`review_drafts=${config.when?.reviewDraftPrs ?? false}`);
           console.log(`auto_review_commits=${config.when?.autoReviewOnNewCommits ?? true}`);
           console.log(`required_confidence=${config.statusChecks?.requiredConfidence ?? 2}`);
           console.log(`use_status_checks=${config.statusChecks?.useStatusChecks ?? true}`);
           console.log(`post_status_comments=${config.statusChecks?.postStatusComments ?? true}`);
-          console.log(`auto_approve=${config.statusChecks?.autoApprovePrs?.enabled ?? false}`);
+          console.log(`auto_approve=${config.statusChecks?.autoApprovePrs?.enabled === true}`);
           console.log(`maximum_risk=${config.statusChecks?.autoApprovePrs?.maximumRisk ?? 'Low'}`);
-          console.log(`strictness=${config.comments?.strictness ?? 'Medium'}`);
           JS
 
       - name: Check file-change limit
         id: limits
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COUNT: ${{ steps.pr.outputs.count }}
+          LIMIT: ${{ steps.config.outputs.file_limit }}
           IS_DRAFT: ${{ steps.pr.outputs.draft }}
           ACTION: ${{ github.event.action }}
           REVIEW_DRAFTS: ${{ steps.config.outputs.review_drafts }}
           AUTO_REVIEW_COMMITS: ${{ steps.config.outputs.auto_review_commits }}
         run: |
-          COUNT=$(gh pr view ${{ steps.pr.outputs.number }} --json changedFiles --jq .changedFiles 2>/dev/null || echo "0")
-          LIMIT=${{ steps.config.outputs.file_limit }}
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-          echo "limit=$LIMIT" >> "$GITHUB_OUTPUT"
+          [[ "$COUNT" =~ ^[1-9][0-9]{0,8}$ && "$LIMIT" =~ ^[0-9]+$ ]] || { echo "Invalid changed file count or limit" >&2; exit 1; }
           if [ "$COUNT" -gt "$LIMIT" ] || { [ "$IS_DRAFT" = "true" ] && [ "$REVIEW_DRAFTS" != "true" ]; } || { [ "$ACTION" = "synchronize" ] && [ "$AUTO_REVIEW_COMMITS" != "true" ]; }; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
@@ -181,8 +177,6 @@ jobs:
           done
           for f in docs/agents/*.md README.md; do [ -f "$f" ] && [ $(wc -c < "$f" 2>/dev/null || echo 99999) -lt 8000 ] && CONTEXT_FILES="$CONTEXT_FILES $f"; done
           if [ -n "$CONTEXT_FILES" ]; then
-            echo "has_context=true" >> "$GITHUB_OUTPUT"
-            echo "files=$CONTEXT_FILES" >> "$GITHUB_OUTPUT"
             {
               echo "# Repo Context"
               for f in $CONTEXT_FILES; do
@@ -192,24 +186,19 @@ jobs:
                 echo "---"
               done
             } > /tmp/context.md
-            echo "context_chars=$(wc -c < /tmp/context.md)" >> "$GITHUB_OUTPUT"
             head -c 4000 /tmp/context.md > /tmp/context-trunc.md
-          else
-            echo "has_context=false" >> "$GITHUB_OUTPUT"
-            echo "files=" >> "$GITHUB_OUTPUT"
           fi
           [ -f /tmp/context-trunc.md ] || echo "no context" > /tmp/context-trunc.md
 
-      - name: Chunk diff + ripgrep context
+      - name: Prepare diff for the resolved PR
         if: steps.limits.outputs.skip == 'false'
         id: diff
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
         run: |
-          gh pr diff ${{ steps.pr.outputs.number }} --patch > /tmp/diff.patch 2>/dev/null || git diff origin/${{ steps.pr.outputs.base }}...HEAD > /tmp/diff.patch || true
-          # chunk into 80-line hunks for LLM context
-          split -l 80 /tmp/diff.patch /tmp/hunk- 2>/dev/null || true
-          # ripgrep changed symbols (lightweight repo context)
+          git diff "${BASE_SHA:?}...${HEAD_SHA:?}" -- > /tmp/diff.patch
+          grep -q '^diff --git ' /tmp/diff.patch
           grep -E '^\+.*(function|class|def |import|export)' /tmp/diff.patch | head -n 30 > /tmp/symbols.txt || true
           wc -l /tmp/diff.patch | awk '{print "lines="$1}' >> "$GITHUB_OUTPUT"
 
@@ -217,120 +206,92 @@ jobs:
         if: steps.limits.outputs.skip == 'false'
         id: scanners
         run: |
-          echo "### Deterministic diff checks" > /tmp/scanners.md
           if grep -E '^\+.*(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9]{20,})' /tmp/diff.patch >/tmp/secret-findings.txt; then
             echo "secret=true" >> "$GITHUB_OUTPUT"
-            echo "- Possible credential added in the diff." >> /tmp/scanners.md
-          else
+          elif [ "$?" = 1 ]; then
             echo "secret=false" >> "$GITHUB_OUTPUT"
-            echo "- No common credential pattern found in added lines." >> /tmp/scanners.md
+          else
+            exit 1
           fi
-          echo "No PR-controlled scripts were executed in this write-capable job." >> /tmp/scanners.md
 
-      - name: Compute confidence + risk (deterministic)
-        if: steps.limits.outputs.skip == 'false'
-        id: scores
-        run: |
-          node - << 'JS' >> "$GITHUB_OUTPUT"
-          // clamp(3 + passes - (highFindings + conflicts))
-          const conflict = process.env.CONFLICT === 'true' ? 1 : 0;
-          const secret = process.env.SECRET === 'true';
-          const count = parseInt(process.env.COUNT || '0', 10);
-          const limit = parseInt(process.env.LIMIT || '100', 10);
-          let passes = 1;
-          let high = conflict + (count > limit ? 1 : 0) + (secret ? 2 : 0);
-          let conf = Math.max(0, Math.min(5, 3 + passes - high));
-          let risk = secret ? 'Critical' : conflict ? 'High' : 'Low';
-          console.log(`confidence=${conf}`);
-          console.log(`risk=${risk}`);
-          console.log(`verdict=${conf >= 3 ? 'safe' : 'needs-human'}`);
-          JS
-        env:
-          CONFLICT: ${{ steps.conflicts.outputs.conflict }}
-          COUNT: ${{ steps.limits.outputs.count }}
-          LIMIT: ${{ steps.limits.outputs.limit }}
-          SECRET: ${{ steps.scanners.outputs.secret }}
-
-      - name: Call LLM via OpenRouter (low-medium reasoning)
+      - name: Call LLM using trusted review settings
         if: steps.limits.outputs.skip == 'false'
         id: llm
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          API_BASE: ${{ vars.REVIEW_API_BASE }}
-          MODEL: ${{ vars.REVIEW_MODEL }}
         run: |
-          if [ -z "$OPENROUTER_API_KEY" ] && [ -z "$OPENAI_API_KEY" ]; then echo "has_llm=false" >> "$GITHUB_OUTPUT"; echo "limited=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          API_KEY="$OPENROUTER_API_KEY"
-          if [ -z "$API_KEY" ]; then API_KEY="$OPENAI_API_KEY"; fi
-          BASE="$API_BASE"
-          if [ -z "$BASE" ]; then BASE="https://openrouter.ai/api/v1"; fi
-          MOD="$MODEL"
-          if [ -z "$MOD" ]; then MOD="z-ai/glm-5.3-flash"; fi
+          case "$(jq -r '.model.secretName' /tmp/review-config.json)" in
+            OPENROUTER_API_KEY) API_KEY="$OPENROUTER_API_KEY" ;;
+            OPENAI_API_KEY) API_KEY="$OPENAI_API_KEY" ;;
+            *) API_KEY="" ;;
+          esac
+          if [ -z "$API_KEY" ]; then echo "limited=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          BASE=$(jq -er '.model.baseUrl' /tmp/review-config.json)
+          MODEL=$(jq -er '.model.model' /tmp/review-config.json)
           SYSTEM=$(cat /tmp/vskills-pr-review/system.md)
           SYSTEM=$(printf '%s' "$SYSTEM" | head -c 3000)
           CONTEXT=$(head -c 4000 /tmp/context-trunc.md 2>/dev/null)
           DIFF=$(head -c 50000 /tmp/diff.patch 2>/dev/null)
           SYMBOLS=$(cat /tmp/symbols.txt 2>/dev/null)
           VALID=false
-          TRIED='|'
-          for CANDIDATE in "$MOD" z-ai/glm-5.3-flash deepseek/deepseek-v4-flash-0731 meta/muse-spark-1.2-contributor tencent/hy4-preview qwen/qwen3.8-flash; do
-            case "$TRIED" in *"|$CANDIDATE|"*) continue ;; esac
-            TRIED="$TRIED$CANDIDATE|"
-            case "$CANDIDATE" in qwen/*|tencent/*) EFFORT=none ;; *) EFFORT=low ;; esac
-            PAYLOAD=$(jq -n --arg sys "$SYSTEM" --arg ctx "$CONTEXT" --arg diff "$DIFF" --arg sym "$SYMBOLS" --arg model "$CANDIDATE" --arg effort "$EFFORT" '{model: $model, temperature: 0.2, max_tokens: 3500, reasoning: {effort: $effort}, response_format: {type: "json_object"}, messages: [{role:"system", content: $sys}, {role:"user", content: ("Repo context:\n" + $ctx + "\n\nChanged symbols:\n" + $sym + "\n\nDiff (truncated, 80-line hunks):\n" + $diff)}]}')
-            if curl -sS --fail-with-body --connect-timeout 10 --max-time 60 "$BASE/chat/completions" -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -H "HTTP-Referer: https://github.com/vraj-ai/skills" -H "X-Title: vskills-pr-review" -d "$PAYLOAD" -o /tmp/llm-raw.json; then
-              CONTENT=$(jq -r '.choices[0].message.content // empty' /tmp/llm-raw.json 2>/dev/null || true)
-              if [ -n "$CONTENT" ]; then
-                printf '%s\n' "$CONTENT" > /tmp/llm.json
-                if jq -e 'type == "object" and (.summary | type == "string") and (.confidence | type == "number") and (.risk | IN("Low", "Medium", "High", "Critical")) and (.findings | type == "array")' /tmp/llm.json >/dev/null 2>&1; then
-                  VALID=true
-                  echo "model=$CANDIDATE" >> "$GITHUB_OUTPUT"
-                  break
-                fi
+          PAYLOAD=$(jq -n --arg sys "$SYSTEM" --arg ctx "$CONTEXT" --arg diff "$DIFF" --arg sym "$SYMBOLS" --arg model "$MODEL" '{model: $model, temperature: 0.2, max_tokens: 3500, response_format: {type: "json_object"}, messages: [{role:"system", content: $sys}, {role:"user", content: ("Repo context:\n" + $ctx + "\n\nChanged symbols:\n" + $sym + "\n\nDiff (truncated):\n" + $diff)}]}')
+          if curl -sS --fail-with-body --connect-timeout 10 --max-time 60 "$BASE/chat/completions" -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -H "HTTP-Referer: https://github.com/vraj-ai/skills" -H "X-Title: vskills-pr-review" -d "$PAYLOAD" -o /tmp/llm-raw.json; then
+            CONTENT=$(jq -r '.choices[0].message.content // empty' /tmp/llm-raw.json 2>/dev/null || true)
+            if [ -n "$CONTENT" ]; then
+              printf '%s\n' "$CONTENT" > /tmp/llm.json
+              if jq -se '
+                length == 1 and (.[0] |
+                  type == "object" and (.summary | type == "string" and test("\\S")) and
+                  (.confidence | type == "number" and . >= 0 and . <= 5 and . == floor) and
+                  (.risk | IN("Low", "Medium", "High", "Critical")) and
+                  (.findings | type == "array" and all(.[];
+                    type == "object" and (.severity | IN("P1", "P2")) and
+                    (.message | type == "string" and test("\\S")) and
+                    (.file | type == "string" or . == null) and
+                    (.line | . == null or (type == "number" and . >= 0 and . == floor)) and
+                    (.suggestion | type == "string" or . == null))))' /tmp/llm.json >/dev/null 2>&1; then
+                VALID=true
               fi
             fi
-            printf '* `%s` did not return valid review JSON.\n' "$CANDIDATE" >> "$GITHUB_STEP_SUMMARY"
-          done
+          fi
           if [ "$VALID" = true ]; then
-            echo "has_llm=true" >> "$GITHUB_OUTPUT"
             echo "limited=false" >> "$GITHUB_OUTPUT"
-            echo "llm_summary=ok" >> "$GITHUB_OUTPUT"
           else
             rm -f /tmp/llm.json
-            echo "has_llm=false" >> "$GITHUB_OUTPUT"
             echo "limited=true" >> "$GITHUB_OUTPUT"
-            echo "llm_summary=failed" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Finalize confidence and risk
         if: steps.limits.outputs.skip == 'false'
         id: final
         env:
-          DETERMINISTIC_CONFIDENCE: ${{ steps.scores.outputs.confidence }}
-          DETERMINISTIC_RISK: ${{ steps.scores.outputs.risk }}
+          CONFLICT: ${{ steps.conflicts.outputs.conflict }}
+          SECRET: ${{ steps.scanners.outputs.secret }}
           LIMITED: ${{ steps.llm.outputs.limited }}
+          MAXIMUM_RISK: ${{ steps.config.outputs.maximum_risk }}
           REQUIRED: ${{ steps.config.outputs.required_confidence }}
         run: |
           node - <<'JS' >> "$GITHUB_OUTPUT"
           const fs = require('fs');
           const ranks = {Low: 0, Medium: 1, High: 2, Critical: 3};
-          let llm = null;
-          try { llm = JSON.parse(fs.readFileSync('/tmp/llm.json', 'utf8')); } catch {}
-          let confidence = Number(process.env.DETERMINISTIC_CONFIDENCE || 0);
-          let risk = process.env.DETERMINISTIC_RISK || 'Low';
-          if (process.env.LIMITED === 'true') confidence = Math.min(confidence, 1);
-          if (llm) {
-            confidence = Math.min(confidence, Math.max(0, Math.min(5, Number(llm.confidence))));
-            if (ranks[llm.risk] > ranks[risk]) risk = llm.risk;
-            if (llm.findings.some((finding) => finding?.severity === 'P1')) confidence = Math.min(confidence, 2);
-          }
-          if (risk === 'High') confidence = Math.min(confidence, 2);
-          if (risk === 'Critical') confidence = Math.min(confidence, 1);
-          const required = Number(process.env.REQUIRED || 2);
+          const {CONFLICT, SECRET, LIMITED, REQUIRED} = process.env;
+          const llm = LIMITED === 'false' ? JSON.parse(fs.readFileSync('/tmp/llm.json', 'utf8')) : null;
+          const diff = fs.readFileSync('/tmp/diff.patch');
+          const complete = llm && diff.length > 0 && diff.length <= 50000 && !/^Binary files .* differ$/m.test(diff.toString());
+          const floor = SECRET !== 'false' ? 'Critical' : CONFLICT !== 'false' ? 'High' : 'Low';
+          const risk = ranks[llm?.risk] > ranks[floor] ? llm.risk : floor;
+          const blocking = llm?.findings.some(finding => finding.severity === 'P1');
+          const confidence = Math.min(llm?.confidence ?? 1, complete ? 5 : 1,
+            risk === 'Critical' ? 1 : risk === 'High' || blocking ? 2 : 5);
+          const required = Number(REQUIRED);
+          const safe = complete && !blocking && ranks[risk] < ranks.High &&
+            /^[0-5]$/.test(REQUIRED) && confidence >= required;
           console.log(`confidence=${confidence}`);
           console.log(`risk=${risk}`);
-          console.log(`verdict=${confidence >= required && ranks[risk] < ranks.High ? 'safe' : 'needs-human'}`);
+          console.log(`verdict=${safe ? 'safe' : 'needs-human'}`);
+          const approvable = safe && confidence === 5 && !llm.findings.length && ranks[risk] <= ranks[process.env.MAXIMUM_RISK];
+          console.log(`approvable=${Boolean(approvable)}`);
           JS
 
       - name: Render polished summary (Greptile + Devin)
@@ -351,8 +312,8 @@ jobs:
           let llm=null; try { llm=JSON.parse(fs.readFileSync('/tmp/llm.json','utf8')); } catch {}
           let files=[]; try { const diff=fs.readFileSync('/tmp/diff.patch','utf8'); const set=new Set(); for(const m of diff.matchAll(/^\+\+\+ b\/(.+)$/gm)) set.add(m[1]); for(const m of diff.matchAll(/^diff --git a\/(.+) b\//gm)) set.add(m[1]); files=[...set].slice(0,10); } catch {}
           const findings = llm?.findings?.filter((finding) => finding.severity === 'P1' || strictness === 'Low' || (strictness === 'Medium' && finding.confidence !== 'low')) || [];
-          const safe = verdict === 'safe' && conf === '5' && risk === 'Low';
-          const headerEmoji = safe ? '✅' : (Number(conf) >= 4 ? '🟢' : '🔍');
+          const safe = verdict === 'safe';
+          const headerEmoji = safe ? '✅' : '🔍';
           let md=`<!-- vskills-pr-review -->\n# ${headerEmoji} vskills Review: ${limited ? 'Limited review' : findings.length ? 'Findings' : 'No issues found'}\n`;
           const header = config.comments?.header || '**Heads up:** A pile of LLMs read your diff so you don\'t have to.';
           md+=`${header}\n`;
@@ -391,7 +352,6 @@ jobs:
           VERDICT: ${{ steps.final.outputs.verdict }}
           LIMITED: ${{ steps.llm.outputs.limited }}
           LINES: ${{ steps.diff.outputs.lines }}
-          CONFIG_PATH: ${{ steps.config.outputs.path }}
           REQUIRED: ${{ steps.config.outputs.required_confidence }}
           CONFLICT: ${{ steps.conflicts.outputs.conflict }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
@@ -432,14 +392,14 @@ jobs:
         if: steps.limits.outputs.skip == 'false' && steps.config.outputs.auto_approve == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFIDENCE: ${{ steps.final.outputs.confidence }}
+          APPROVABLE: ${{ steps.final.outputs.approvable }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
           RISK: ${{ steps.final.outputs.risk }}
-          MAXIMUM_RISK: ${{ steps.config.outputs.maximum_risk }}
         run: |
-          RANK='{"Low":0,"Medium":1,"High":2,"Critical":3}'
-          RISK_RANK=$(echo "$RANK" | jq -r --arg risk "$RISK" '.[$risk]')
-          MAX_RANK=$(echo "$RANK" | jq -r --arg risk "$MAXIMUM_RISK" '.[$risk]')
-          UNRESOLVED=$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}}}}}' -F owner='${{ github.repository_owner }}' -F name='${{ github.event.repository.name }}' -F number=${{ steps.pr.outputs.number }} --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length')
-          if [ "$CONFIDENCE" = "5" ] && [ "$RISK_RANK" -le "$MAX_RANK" ] && [ "$UNRESOLVED" = "0" ]; then
-            gh pr review ${{ steps.pr.outputs.number }} --approve --body "Auto-approved: confidence 5/5, risk $RISK."
+          [ "$APPROVABLE" = true ] || exit 0
+          PR=$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved}}}}}' -F owner='${{ github.repository_owner }}' -F name='${{ github.event.repository.name }}' -F number=${{ steps.pr.outputs.number }})
+          if jq -e --arg sha "$HEAD_SHA" '.data.repository.pullRequest |
+            .headRefOid == $sha and (.reviewThreads | .pageInfo.hasNextPage == false and
+            (.nodes | type == "array" and all(.[]; .isResolved == true)))' <<< "$PR" >/dev/null; then
+            gh api --method POST repos/${{ github.repository }}/pulls/${{ steps.pr.outputs.number }}/reviews -f event=APPROVE -f commit_id="$HEAD_SHA" -f body="Auto-approved: confidence 5/5, risk $RISK."
           fi

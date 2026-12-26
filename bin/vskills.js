@@ -16,7 +16,7 @@ import { resolveShipRecordScript } from '../src/shiprecord.js';
 import { readConfig, writeConfig } from '../src/config.js';
 import { readManifest } from '../src/manifest.js';
 import { discoverSkills } from '../src/discovery.js';
-import { resolveSelection, UnknownSkillsError } from '../src/selection.js';
+import { recommendedNames, resolveSelection, UnknownSkillsError } from '../src/selection.js';
 import { interpretSelectionAnswer, parseNameList } from '../src/prompt-selection.js';
 import { banner, color, installLine, listLine, summarize, warningLine } from '../src/ui.js';
 
@@ -88,11 +88,11 @@ async function promptForConflicts(conflicts) {
 
 // Interactive picker for a plain init on a TTY; returns a
 // resolveSelection-shaped selection.
-export async function promptForSelection(skills) {
+async function promptForSelection(skills) {
   const { createInterface } = await import('node:readline/promises');
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const recommended = [...skills.values()].filter((s) => s.recommended).map((s) => s.name).sort();
+    const recommended = recommendedNames(skills).sort();
     console.log(banner("V's Skills — choose what to install"));
     console.log(`  Recommended: ${recommended.length ? recommended.join(', ') : '(none marked recommended)'}`);
     console.log(color.dim('  Enter keeps anything already installed and adds the recommended set.'));
@@ -111,7 +111,7 @@ export async function promptForSelection(skills) {
   }
 }
 
-function report(title, { results = [], messages = [], linkFailures = [] }) {
+function report(title, { results, messages, linkFailures }) {
   console.log(banner(title));
   for (const r of results) console.log(installLine(r.status, r.name));
   if (results.length > 0) {
@@ -119,8 +119,7 @@ function report(title, { results = [], messages = [], linkFailures = [] }) {
     console.log(`  ${summarize(results)}`);
   }
   const failuresByTarget = new Map();
-  for (const failure of linkFailures) {
-    const targetDir = failure?.targetDir ?? 'the target directory';
+  for (const { targetDir } of linkFailures) {
     failuresByTarget.set(targetDir, (failuresByTarget.get(targetDir) ?? 0) + 1);
   }
   for (const [targetDir, count] of failuresByTarget) {
@@ -136,7 +135,7 @@ function report(title, { results = [], messages = [], linkFailures = [] }) {
   console.log();
 }
 
-export async function main(argv) {
+async function main(argv) {
   const [command, ...rest] = argv;
 
   if (!command || command === '-h' || command === '--help') {
@@ -191,29 +190,30 @@ export async function main(argv) {
     const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY) && !assumeYes;
     const resolveConflicts = interactive ? promptForConflicts : null;
 
-    // Normalise `--only=a,b` to `--only a,b`, then refuse anything unrecognised
-    // rather than silently installing the stored selection instead.
-    const args = rest.flatMap((a) => (a.startsWith('--only=') ? ['--only', a.slice('--only='.length)] : [a]));
-    const known = ['--yes', '-y', '--all', '--only', '--recommended'];
-    const onlyValue = args.indexOf('--only') + 1;
-    const bad = args.filter((a, i) => a.startsWith('-') && !known.includes(a) && !(i === onlyValue && args[i - 1] === '--only'));
-    if (bad.length > 0) {
-      console.error(`vskills init: unknown option(s): ${bad.join(', ')}`);
-      return 1;
-    }
-
     let flag = null;
-    if (args.includes('--all')) {
-      flag = { all: true };
-    } else if (args.includes('--only')) {
-      const arg = args[args.indexOf('--only') + 1];
-      if (!arg) {
-        console.error('vskills init: --only requires a comma-separated list of skill names');
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i];
+      if (arg === '-y' || arg === '--yes') continue;
+      const only = arg === '--only' || arg.startsWith('--only=');
+      if (!only && arg !== '--all' && arg !== '--recommended') {
+        const problem = arg.startsWith('-') ? 'unknown option' : 'unexpected argument';
+        console.error(`vskills init: ${problem}: ${arg}`);
         return 1;
       }
-      flag = { only: parseNameList(arg) };
-    } else if (args.includes('--recommended')) {
-      flag = { recommended: true };
+      if (flag) {
+        console.error('vskills init: choose one selection flag (--only, --all or --recommended)');
+        return 1;
+      }
+      if (only) {
+        const value = arg === '--only' ? rest[++i] : arg.slice('--only='.length);
+        if (!value || value.startsWith('-')) {
+          console.error('vskills init: --only requires a comma-separated list of skill names');
+          return 1;
+        }
+        flag = { only: parseNameList(value) };
+      } else {
+        flag = arg === '--all' ? { all: true } : { recommended: true };
+      }
     }
 
     const { skills } = await discoverSkills(repoRoot);
@@ -238,9 +238,9 @@ export async function main(argv) {
       }
       throw err;
     }
-    if (resolved.toPersist) await writeConfig(installRoot, { selection: resolved.toPersist });
 
     const result = await runInit({ repoRoot, installRoot, targets, resolveConflicts, selection: resolved.names });
+    if (result.ok && resolved.toPersist) await writeConfig(installRoot, { selection: resolved.toPersist });
     report("V's Skills — installing", result);
     return result.ok ? 0 : 1;
   }
@@ -278,8 +278,14 @@ export async function main(argv) {
     return 0;
   }
 
+  const names = command === 'update' ? rest.filter((a) => a !== '--force') : rest;
+  const unknown = names.find((arg) => arg.startsWith('-'));
+  if (unknown) {
+    console.error(`vskills ${command}: unknown option: ${unknown}`);
+    return 1;
+  }
+
   if (command === 'add') {
-    const names = rest.filter((a) => a !== '--force');
     if (names.length === 0) {
       console.error('vskills add requires at least one skill name');
       return 1;
@@ -291,7 +297,6 @@ export async function main(argv) {
 
   if (command === 'update') {
     const force = rest.includes('--force');
-    const names = rest.filter((a) => a !== '--force');
     const result = await runUpdate({ names, repoRoot, installRoot, targets, force });
     report("V's Skills — update", result);
     return result.ok ? 0 : 1;

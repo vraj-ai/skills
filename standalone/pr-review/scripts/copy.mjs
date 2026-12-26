@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import { readFile, mkdir, rename, open } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, '../../..');
+const script = fileURLToPath(import.meta.url);
+const scriptDir = path.dirname(script);
 
 function timestamp(){ return new Date().toISOString().replace(/[:.]/g,'-'); }
 
@@ -25,15 +24,14 @@ async function atomicInstall(source, target, backupRoot){
   return current ? 'updated' : 'installed';
 }
 
-export async function copyPrReview({ targetRoot = process.cwd(), sourceRoot = path.join(repoRoot, 'standalone/pr-review/templates'), backupRoot = path.join(targetRoot, '.vskills-backup') } = {}){
+export async function copyPrReview({ targetRoot = process.cwd(), sourceRoot = path.join(scriptDir, '../templates'), backupRoot = path.join(targetRoot, '.vskills-backup') } = {}){
   const results=[];
   results.push(await atomicInstall(path.join(sourceRoot,'pr-review.yml'), path.join(targetRoot,'.github/workflows/pr-review.yml'), backupRoot));
   results.push(await atomicInstall(path.join(sourceRoot,'pr-fix.yml'), path.join(targetRoot,'.github/workflows/pr-fix.yml'), backupRoot));
   results.push(await atomicInstall(path.join(sourceRoot,'prompt/system.md'), path.join(targetRoot,'.vskills/pr-review/system.md'), backupRoot));
   results.push(await atomicInstall(path.join(sourceRoot,'prompt/fix.md'), path.join(targetRoot,'.vskills/pr-review/fix.md'), backupRoot));
-  results.push(await atomicInstall(path.join(repoRoot,'standalone/pr-review/scripts/parse-fix-response.mjs'), path.join(targetRoot,'.vskills/pr-review/parse-fix-response.mjs'), backupRoot));
-  results.push(await atomicInstall(path.join(repoRoot,'standalone/pr-review/scripts/parse-review-config.mjs'), path.join(targetRoot,'.vskills/pr-review/parse-review-config.mjs'), backupRoot));
-  // review config: prefer .vskills/review.yml, don't overwrite if exists with different content? we backup
+  results.push(await atomicInstall(path.join(scriptDir,'parse-fix-response.mjs'), path.join(targetRoot,'.vskills/pr-review/parse-fix-response.mjs'), backupRoot));
+  results.push(await atomicInstall(path.join(scriptDir,'parse-review-config.mjs'), path.join(targetRoot,'.vskills/pr-review/parse-review-config.mjs'), backupRoot));
   const cfgSrc = path.join(sourceRoot,'review.yml');
   const cfgDst = path.join(targetRoot,'.vskills/review.yml');
   // if .vskills/review.yml exists, keep it (do not overwrite user config) — install only if missing
@@ -45,7 +43,7 @@ export async function copyPrReview({ targetRoot = process.cwd(), sourceRoot = pa
   return results;
 }
 
-if(import.meta.url===`file://${process.argv[1]}`){
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(script)) {
   const target = process.argv[2] || process.cwd();
   copyPrReview({targetRoot: path.resolve(target)}).then(r=>{ console.log(JSON.stringify(r)); }).catch(e=>{ console.error(e); process.exit(1); });
 }

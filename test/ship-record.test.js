@@ -1,27 +1,13 @@
-import { execFile, execFileSync } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir, skillPath } from './helpers.js';
-
-const execFileAsync = promisify(execFile);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const checker = skillPath(path.resolve(__dirname, '..'), 'ship-record', 'scripts', 'ship-record.mjs');
+import { cleanup, makeTmpDir } from './helpers.js';
+import { runShipRecord as run } from './ship-record-helpers.js';
 
 function record({ phase = 'build', size = 'feature', updated, next = 'Run the gate.' }) {
   return `# Objective\n\n- Phase: ${phase}\n- Size: ${size}\n- Updated: ${updated}\n- Next: ${next}\n\n## Work\n`;
-}
-
-async function run(cwd, ...args) {
-  try {
-    const { stdout } = await execFileAsync(process.execPath, [checker, ...args], { cwd });
-    return { code: 0, stdout };
-  } catch (error) {
-    return { code: error.code, stdout: error.stdout };
-  }
 }
 
 test('ship-record reports open records, head drift, and malformed fields', async () => {

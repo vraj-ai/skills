@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { discoverSkills, isDirectory } from '../discovery.js';
-import { adoptOne, ensureSymlink, installOne, retireVanished } from '../install.js';
+import { blockedDestinations, adoptOne, ensureSymlink, installOne, retireVanished } from '../install.js';
 import { hashDir } from '../hash.js';
 import { parseFrontmatter } from '../frontmatter.js';
 import { compareVersions } from '../version.js';
 import { readManifest, writeManifest } from '../manifest.js';
-import { resolveClosure } from '../deps.js';
+import { dependencyMessage, resolveClosure } from '../deps.js';
 
 async function readInstalledVersion(installedDir) {
   try {
@@ -30,13 +30,21 @@ async function readInstalledVersion(installedDir) {
 export async function runInit({ repoRoot, installRoot, targets, resolveConflicts = null, selection = null }) {
   const { skills, warnings: discoveryWarnings } = await discoverSkills(repoRoot);
   const manifest = await readManifest(installRoot);
-  // Expand through the dependency closure so a dependency of a selected
-  // skill is itself selected — otherwise it gets treated as deselected and
-  // retired right after this function installs the skill that needs it.
-  // `order` omits any skill whose dependency is broken, so union the selection
-  // back in: a skill the user named must never fall out and get retired.
-  const closure = selection ? resolveClosure(skills, [...selection]) : null;
-  const selectedNames = closure ? new Set([...selection, ...closure.order]) : new Set(skills.keys());
+  const roots = [...(selection ?? skills.keys())].filter((name) => skills.has(name));
+  const { order, errors } = resolveClosure(skills, roots);
+  const messages = [...discoveryWarnings, ...errors.map(dependencyMessage)];
+  // Fresh init historically installs explicitly selected skills with warnings.
+  // On a managed install, an incomplete closure cannot safely drive retirement.
+  const managed = Object.keys(manifest.skills);
+  const selectedNames = new Set([...roots, ...order]);
+  if ((managed.length && errors.length) ||
+      (discoveryWarnings.length && managed.some((name) => !selectedNames.has(name)))) {
+    messages.push('init stopped before changing anything: fix the catalogue or dependency errors first.');
+    return { ok: false, results: [], messages, linkFailures: [] };
+  }
+
+  const blocked = await blockedDestinations(installRoot, selectedNames);
+  if (blocked) return blocked;
 
   const plan = [];
   for (const skill of skills.values()) {
@@ -97,11 +105,6 @@ export async function runInit({ repoRoot, installRoot, targets, resolveConflicts
   }
 
   const results = [];
-  const messages = [...discoveryWarnings];
-  for (const err of closure?.errors ?? []) {
-    if (err.cycle) messages.push(`dependency cycle detected: ${err.cycle.join(' -> ')}`);
-    else if (err.missing) messages.push(`unknown dependency "${err.missing}" referenced by a selected skill`);
-  }
   const linkFailures = [];
 
   for (const item of plan) {
@@ -112,49 +115,7 @@ export async function runInit({ repoRoot, installRoot, targets, resolveConflicts
       linkFailures.push(...failures);
     };
 
-    if (action === 'up-to-date') {
-      // Already managed and byte-identical: installOne's up-to-date path
-      // ensures symlinks without rewriting the manifest entry, so a re-run
-      // is a true no-op (installedAt stays put).
-      const { warnings, linkFailures: failures } = await installOne({
-        skill, installRoot, targets, manifest,
-      });
-      record('up-to-date', warnings, failures);
-      continue;
-    }
-
-    if (action === 'adopt') {
-      const { warnings, linkFailures: failures } = await adoptOne({
-        skill, installRoot, targets, manifest, contentHash: item.installedHash,
-      });
-      record('adopted', warnings, failures);
-      continue;
-    }
-
-    if (action === 'install') {
-      const { warnings, linkFailures: failures } = await installOne({
-        skill, installRoot, targets, manifest,
-      });
-      record('installed', warnings, failures);
-      continue;
-    }
-
-    if (action === 'update') {
-      const { warnings, linkFailures: failures } = await installOne({
-        skill, installRoot, targets, manifest, force: true,
-      });
-      record('updated', warnings, failures);
-      if (item.note) messages.push(`${skill.name}: ${item.note}`);
-      continue;
-    }
-
-    // conflict
-    if (overwriteNames.has(skill.name)) {
-      const { warnings, linkFailures: failures } = await installOne({
-        skill, installRoot, targets, manifest, force: true,
-      });
-      record('updated', warnings, failures);
-    } else {
+    if (action === 'conflict' && !overwriteNames.has(skill.name)) {
       const warnings = [];
       const failures = [];
       const installedDir = path.join(installRoot, skill.name);
@@ -163,14 +124,21 @@ export async function runInit({ repoRoot, installRoot, targets, resolveConflicts
       }
       record('skipped', warnings, failures);
       messages.push(`${skill.name}: existing copy differs from this repo — kept yours (rerun init to revisit)`);
+      continue;
     }
+
+    const options = { skill, installRoot, targets, manifest };
+    const force = action === 'update' || action === 'conflict';
+    const outcome = action === 'adopt'
+      ? await adoptOne({ ...options, contentHash: item.installedHash })
+      : await installOne({ ...options, force });
+    const status = force ? 'updated' : outcome.status;
+    record(status, outcome.warnings, outcome.linkFailures);
+    if (item.note) messages.push(`${skill.name}: ${item.note}`);
   }
 
-  // "Still wanted" means in the repo AND selected — a name can be in
-  // `selectedNames` (stored selection) but no longer in `skills` (deleted
-  // from the repo), or in `skills` but not selected. Either way it retires.
   const vanished = await retireVanished({
-    discoveredNames: new Set([...skills.keys()].filter((n) => selectedNames.has(n))),
+    discoveredNames: selectedNames,
     installRoot,
     targets,
     manifest,
@@ -179,6 +147,5 @@ export async function runInit({ repoRoot, installRoot, targets, resolveConflicts
   messages.push(...vanished.messages);
 
   await writeManifest(installRoot, manifest);
-  return { ok: linkFailures.length === 0, results, messages, linkFailures };
-
+  return { ok: !vanished.blocked && !errors.length && linkFailures.length === 0, results, messages, linkFailures };
 }

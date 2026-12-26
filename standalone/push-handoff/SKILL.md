@@ -91,13 +91,25 @@ Omit it and the ticket loses its evidence trail.
 
 ## Step 4 — Push and PROVE it
 
-```powershell
-git push
-git rev-parse HEAD
-git fetch origin; git rev-parse origin/<branch>
+Set `remote` and `branch` to the authorized destination. Verify the push URL
+even if the remote has a different fetch URL. For multiple push URLs, verify
+each destination separately.
+
+```sh
+(
+  set -eu
+  destination=$(git remote get-url --push "${remote:?}")
+  ref="refs/heads/${branch:?}"
+  local_sha=$(git rev-parse HEAD)
+  git push "$remote" "HEAD:$ref"
+  git fetch --no-tags "$destination" "$ref"
+  remote_sha=$(git rev-parse FETCH_HEAD)
+  printf 'Local %s  Remote %s\n' "$local_sha" "$remote_sha"
+  test "$local_sha" = "$remote_sha"
+)
 ```
 
-The claim "pushed" is only valid when **local HEAD SHA == remote branch SHA**, read back after a fetch. Paste both.
+Report success only if the entire block exits zero. Paste both SHAs.
 
 A successful-looking `git push` that raced with someone else, hit a protected branch, or went to the wrong remote will still print encouraging output.
 
@@ -106,7 +118,7 @@ A successful-looking `git push` that raced with someone else, hit a protected br
 ```
 Commit: <sha>
 Branch: <name>
-Remote: <origin/branch> @ <sha>   ← fetched readback
+Remote: <remote/branch> @ <sha>   ← fetched readback
 Gate: `<command>` → pass
 Files: <list>
 ```

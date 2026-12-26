@@ -87,7 +87,7 @@ GOAL: <one sentence>
 YOUR LANE: <files / dirs you may edit>
 DO NOT EDIT: <sibling-owned paths, explicitly listed>
 SHARED OK (<=1): <optional single shared test file, if unavoidable>
-NO COMMIT / PUSH / STAGE (unless the parent explicitly ordered otherwise)
+NO COMMIT / PUSH / STAGE / TRACKER WRITES
 NO SUBAGENTS — implement this lane yourself
 GATE: `<exact command>`
 BASELINE GREEN: <current suite summary — what already passes>

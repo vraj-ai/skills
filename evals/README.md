@@ -12,8 +12,8 @@ every prompt routes nothing.
 
 | Tier | What it checks | Runs | Cost |
 |---|---|---|---|
-| 1. Structural | Frontmatter, name==dir, version, description budget, dependency closure, relative links, route-table targets, no retired-name invocations | CI (`scripts/validate-skills.mjs`, wired by `test/evals-structure.test.js`) | Free |
-| 2. Routing | A natural prompt ranks the intended skill top-1; negative prompts don't rank a wrong-but-tempting skill top-1 | CI (`scripts/run-evals.mjs`, wired by `test/evals-routing.test.js`) | Free |
+| 1. Structural | Frontmatter, name==dir, version, description budget, dependency closure, relative links, route-table targets, no retired-name invocations | `npm test` (`scripts/validate-skills.mjs`, wired by `test/evals-structure.test.js`) | Free |
+| 2. Routing | A natural prompt ranks the intended skill top-1; negative prompts don't rank a wrong-but-tempting skill top-1 | `npm test` (`scripts/run-evals.mjs`, wired by `test/evals-routing.test.js`) | Free |
 | 3. Behavioral | An agent following the skill satisfies its `expectations[]` | On demand (`scripts/run-evals.mjs --behavioral <skill>`) | Tokens |
 
 Tier 2 is a lexical approximation of routing (IDF-weighted term overlap over

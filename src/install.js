@@ -1,7 +1,7 @@
-import { cp, lstat, mkdir, readlink, realpath, rename, rm, symlink } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rename, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
+import { parseFrontmatter } from './frontmatter.js';
 import { hashDir } from './hash.js';
-import { isDirectory } from './discovery.js';
 
 export const BACKUP_DIR_NAME = '.vskills-backup';
 
@@ -9,8 +9,28 @@ export function symlinkTypeForPlatform(platform) {
   return platform === 'win32' ? 'junction' : undefined;
 }
 
-function randSuffix() {
-  return Math.random().toString(36).slice(2, 10);
+async function destinationStat(dir) {
+  try {
+    return await lstat(dir);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    return null;
+  }
+}
+
+// Check before applying a graph so a blocked dependency cannot leave a
+// newly installed root with no usable dependency.
+export async function blockedDestinations(installRoot, names) {
+  const blocked = [];
+  for (const name of names) {
+    const stat = await destinationStat(path.join(installRoot, name));
+    if (stat && !stat.isDirectory()) blocked.push({ name, status: 'drifted' });
+  }
+  if (!blocked.length) return null;
+  return {
+    ok: false, results: blocked, linkFailures: [],
+    messages: blocked.map(({ name }) => `${name}: install path is not a regular directory — left untouched`),
+  };
 }
 
 function timestamp() {
@@ -25,19 +45,10 @@ async function createSymlink(installedDir, linkPath) {
     try {
       await symlink(installedDir, linkPath);
     } catch (fallbackError) {
-      const junctionCode = junctionError?.code ?? 'unknown';
-      const fallbackCode = fallbackError?.code ?? 'unknown';
-      const junctionMessage = junctionError?.message ?? String(junctionError);
-      const fallbackMessage = fallbackError?.message ?? String(fallbackError);
-      const fallbackDetail = fallbackCode !== junctionCode
-        ? `; fallback attempt failed (${fallbackCode}: ${fallbackMessage})`
-        : '';
-      const combinedError = junctionError instanceof Error
-        ? junctionError
-        : new Error(junctionMessage);
-      combinedError.message = `${junctionMessage}${fallbackDetail}`;
-      combinedError.code = junctionCode;
-      throw combinedError;
+      if (fallbackError.code !== junctionError.code) {
+        junctionError.message += `; fallback attempt failed (${fallbackError.code}: ${fallbackError.message})`;
+      }
+      throw junctionError;
     }
   }
 }
@@ -46,29 +57,35 @@ async function createSymlink(installedDir, linkPath) {
 // first so an interrupted copy never leaves destDir partial. When
 // `backupRoot` is given, the previous destDir is preserved there instead of
 // deleted (used whenever we overwrite content vskills doesn't own).
-async function atomicReplaceDir(sourceDir, destDir, { backupRoot = null } = {}) {
-  const tmpDir = path.join(path.dirname(destDir), `.tmp-${path.basename(destDir)}-${randSuffix()}`);
-  await cp(sourceDir, tmpDir, { recursive: true });
-
-  const destExists = await isDirectory(destDir);
-  if (!destExists) {
-    await rename(tmpDir, destDir);
-    return null;
+async function atomicReplaceDir(sourceDir, destDir, { destExists, backupRoot }) {
+  const name = path.basename(destDir);
+  const stage = await mkdtemp(path.join(path.dirname(destDir), `.tmp-${name}-`));
+  const next = path.join(stage, 'new');
+  let previous;
+  let cleanup = stage;
+  try {
+    await cp(sourceDir, next, { recursive: true, verbatimSymlinks: true });
+    if (destExists) {
+      if (backupRoot) await mkdir(backupRoot, { recursive: true });
+      previous = backupRoot
+        ? path.join(backupRoot, `${name}-${timestamp()}`)
+        : path.join(stage, 'old');
+      await rename(destDir, previous);
+      // If restoring the old copy fails, leave it available for recovery.
+      if (!backupRoot) cleanup = next;
+    }
+    try {
+      await rename(next, destDir);
+    } catch (err) {
+      if (previous) await rename(previous, destDir);
+      cleanup = stage;
+      throw err;
+    }
+    cleanup = stage;
+    return backupRoot ? previous : null;
+  } finally {
+    await rm(cleanup, { recursive: true, force: true });
   }
-
-  if (backupRoot) {
-    await mkdir(backupRoot, { recursive: true });
-    const backupDir = path.join(backupRoot, `${path.basename(destDir)}-${timestamp()}`);
-    await rename(destDir, backupDir);
-    await rename(tmpDir, destDir);
-    return backupDir;
-  }
-
-  const oldDir = path.join(path.dirname(destDir), `.old-${path.basename(destDir)}-${randSuffix()}`);
-  await rename(destDir, oldDir);
-  await rename(tmpDir, destDir);
-  await rm(oldDir, { recursive: true, force: true });
-  return null;
 }
 
 export async function ensureSymlink(installedDir, targetDir, name, warnings, linkFailures = []) {
@@ -83,10 +100,8 @@ export async function ensureSymlink(installedDir, targetDir, name, warnings, lin
     try {
       await createSymlink(installedDir, linkPath);
     } catch (err) {
-      const code = err?.code ?? 'unknown';
-      const message = err?.message ?? String(err);
       warnings.push(
-        `${linkPath}: could not create symlink (${code}: ${message}) — `
+        `${linkPath}: could not create symlink (${err.code}: ${err.message}) — `
         + 'skill is installed in the install root but was not linked into this target'
       );
       linkFailures.push({ name, targetDir });
@@ -136,36 +151,27 @@ export async function installOne({ skill, installRoot, targets, manifest, force 
   const installedDir = path.join(installRoot, skill.name);
   const sourceHash = await hashDir(skill.dir);
   const existingEntry = manifest.skills[skill.name];
-  const installedExists = await isDirectory(installedDir);
-  let installedHash = null;
-
-  if (installedExists) {
-    installedHash = await hashDir(installedDir);
-    const knownGoodHash = existingEntry?.contentHash;
-
-    if (!force) {
-      if (knownGoodHash === undefined || installedHash !== knownGoodHash) {
-        // Content stays put; missing agent-target links are still repaired.
-        for (const target of targets) {
-          await ensureSymlink(installedDir, target, skill.name, warnings, linkFailures);
-        }
-        return { status: 'drifted', warnings, linkFailures };
-      }
-      if (installedHash === sourceHash) {
-        for (const target of targets) {
-          await ensureSymlink(installedDir, target, skill.name, warnings, linkFailures);
-        }
-        return { status: 'up-to-date', warnings, linkFailures };
-      }
+  const existing = await destinationStat(installedDir);
+  let needsBackup = false;
+  if (existing) {
+    if (!existing.isDirectory() && !force) {
+      warnings.push(`${installedDir}: exists and is not a regular directory — left untouched`);
+      return { status: 'drifted', warnings, linkFailures };
     }
+    const installedHash = existing.isDirectory() ? await hashDir(installedDir) : null;
+    const drifted = installedHash === null || installedHash !== existingEntry?.contentHash;
+    if (!force && (drifted || installedHash === sourceHash)) {
+      for (const target of targets) {
+        await ensureSymlink(installedDir, target, skill.name, warnings, linkFailures);
+      }
+      return { status: drifted ? 'drifted' : 'up-to-date', warnings, linkFailures };
+    }
+    needsBackup = drifted && installedHash !== sourceHash;
   }
-
-  // Preserve anything we're about to destroy that vskills doesn't own.
-  const needsBackup =
-    installedExists && installedHash !== existingEntry?.contentHash && installedHash !== sourceHash;
 
   await mkdir(installRoot, { recursive: true });
   const backupDir = await atomicReplaceDir(skill.dir, installedDir, {
+    destExists: Boolean(existing),
     backupRoot: needsBackup ? path.join(installRoot, BACKUP_DIR_NAME) : null,
   });
   if (backupDir) {
@@ -193,21 +199,46 @@ export async function retireVanished({ discoveredNames, installRoot, targets, ma
   const messages = [];
   const backupRoot = path.join(installRoot, BACKUP_DIR_NAME);
 
-  for (const name of Object.keys(manifest.skills)) {
-    if (discoveredNames.has(name)) continue;
-    if (onlyNames && !onlyNames.has(name)) continue;
+  const names = Object.keys(manifest.skills);
+  const retiring = new Set(names.filter(name => !discoveredNames.has(name) && (!onlyNames || onlyNames.has(name))));
+  if (!retiring.size) return { results, messages };
 
-    const installedDir = path.join(installRoot, name);
-    const entry = manifest.skills[name];
-    const installedExists = await isDirectory(installedDir);
-
-    if (installedExists) {
-      const currentHash = await hashDir(installedDir);
-      if (currentHash !== entry.contentHash) {
-        messages.push(`${name}: no longer in the repo, locally modified — left installed`);
-        results.push({ name, status: 'retired-skipped-drift' });
-        continue;
+  // Determine all keepers before moving anything. A locally edited or
+  // unrequested root may still require a dependency removed upstream.
+  for (const name of retiring) {
+    const dir = path.join(installRoot, name);
+    const stat = await destinationStat(dir);
+    if (stat && (!stat.isDirectory() || await hashDir(dir) !== manifest.skills[name].contentHash)) {
+      retiring.delete(name);
+      messages.push(`${name}: no longer in the repo, locally modified — left installed`);
+      results.push({ name, status: 'retired-skipped-drift' });
+    }
+  }
+  const keep = new Set(names.filter(name => !retiring.has(name)));
+  for (const name of keep) {
+    if (!retiring.size) break;
+    try {
+      const dir = path.join(installRoot, name);
+      const stat = await destinationStat(dir);
+      if (!stat) continue;
+      if (!stat.isDirectory()) throw new Error('not a directory');
+      const text = await readFile(path.join(dir, 'SKILL.md'), 'utf8');
+      const deps = parseFrontmatter(text).data.dependencies ?? [];
+      if (!Array.isArray(deps)) throw new Error('invalid dependencies');
+      for (const dep of deps) {
+        if (retiring.delete(dep)) {
+          keep.add(dep);
+          messages.push(`${dep}: kept because installed ${name} still requires it`);
+        }
       }
+    } catch (error) {
+      messages.push(`Retirement stopped: cannot verify dependencies of ${name} (${error.message})`);
+      return { results, messages, blocked: true };
+    }
+  }
+  for (const name of retiring) {
+    const installedDir = path.join(installRoot, name);
+    if (await destinationStat(installedDir)) {
       await mkdir(backupRoot, { recursive: true });
       const backupDir = path.join(backupRoot, `${name}-${timestamp()}`);
       await rename(installedDir, backupDir);

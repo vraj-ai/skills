@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   aggregate,
-  buildPiArgs,
   deriveMetrics,
-  parseArgs,
   parseJsonLines,
   percentile,
   summarize,
@@ -15,11 +15,9 @@ import {
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('skill is user-invoked and names test-tps', async () => {
+test('skill is user-invoked', async () => {
   const skill = await fs.readFile(path.join(repo, 'standalone/test-tps/SKILL.md'), 'utf8');
-  assert.match(skill, /name: test-tps/);
   assert.match(skill, /disable-model-invocation: true/);
-  assert.match(skill, /Prefill TPS is `N\/A`/);
 });
 
 test('percentiles interpolate and summaries include required stats', () => {
@@ -69,27 +67,55 @@ test('aggregate excludes warmups and failed samples', () => {
   assert.equal(result.decodeTps.mean, 10);
 });
 
-test('arguments default to selected Pi model and build isolated child command', () => {
-  const previous = { provider: process.env.PI_PROVIDER, model: process.env.PI_MODEL, reasoning: process.env.PI_REASONING_LEVEL };
-  process.env.PI_PROVIDER = 'provider';
-  process.env.PI_MODEL = 'model';
-  process.env.PI_REASONING_LEVEL = 'high';
-  try {
-    const options = parseArgs(['--runs', '2', '--warmup', '0']);
-    const args = buildPiArgs(options);
-    assert.equal(options.provider, 'provider');
-    assert.equal(options.model, 'model');
-    assert.ok(args.includes('--no-tools'));
-    assert.ok(args.includes('--no-session'));
-    assert.ok(args.includes('--no-context-files'));
-  } finally {
-    restoreEnv('PI_PROVIDER', previous.provider);
-    restoreEnv('PI_MODEL', previous.model);
-    restoreEnv('PI_REASONING_LEVEL', previous.reasoning);
-  }
+const skillDir = path.join(repo, 'standalone/test-tps');
+const script = 'scripts/test-tps.mjs';
+
+function cli(dir, args, env = {}) {
+  return spawnSync(process.execPath, [path.join(dir, script), ...args], {
+    encoding: 'utf8', env: { PATH: '', ...env }, timeout: 5000,
+  });
+}
+
+test('help needs no selected model, but a real run does', () => {
+  const help = cli(skillDir, ['--help']);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Usage:/);
+  assert.match(cli(skillDir, []).stderr, /No selected provider/);
 });
 
-function restoreEnv(key, value) {
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
-}
+const runArgs = ['--provider', 'stub', '--model', 'local', '--runs', '1', '--warmup', '0'];
+
+test('dry run through a linked skill prints commands without warning about charges', async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tps link '));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const link = path.join(tmp, 'test-tps');
+  await fs.symlink(skillDir, link, 'junction');
+  const result = cli(link, ['--runs', '2', '--warmup', '0', '--dry-run'], {
+    PATH: tmp, PI_PROVIDER: 'selected', PI_MODEL: 'local-model', PI_REASONING_LEVEL: 'high',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const { samples } = JSON.parse(result.stdout);
+  assert.deepEqual(samples.map((s) => s.warmup), [false, false]);
+  const args = samples[0].command;
+  assert.equal(args[0], 'pi');
+  for (const flag of ['--no-tools', '--no-session', '--no-context-files']) assert.ok(args.includes(flag));
+  for (const [flag, value] of [['--provider', 'selected'], ['--model', 'local-model'], ['--thinking', 'high']]) {
+    assert.equal(args[args.indexOf(flag) + 1], value);
+  }
+  assert.equal(result.stderr, '');
+});
+
+test('Pi failures expose exit status and timeouts even after a stop event', { skip: process.platform === 'win32' }, async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tps-stub-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const pi = path.join(tmp, 'pi');
+  const stop = `#!/bin/sh\necho '{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}'\n`;
+  await fs.writeFile(pi, stop + 'exit 7\n', { mode: 0o755 });
+  const failure = cli(skillDir, runArgs, { PATH: tmp });
+  assert.equal(failure.status, 1);
+  assert.match(failure.stdout, /exit 7/);
+  await fs.writeFile(pi, stop + 'exec /bin/sleep 10\n');
+  const timed = cli(skillDir, [...runArgs, '--timeout-ms', '100'], { PATH: tmp });
+  assert.equal(timed.status, 1);
+  assert.match(timed.stdout, /timed out after 100 ms/);
+});

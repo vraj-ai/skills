@@ -75,7 +75,6 @@ export async function discoverSkills(repoRoot) {
         `duplicate skill name "${name}": ${seenAt.get(name)} and ${dir} both declare it — neither is usable until resolved`
       );
       byName.delete(name);
-      seenAt.set(name, seenAt.get(name)); // keep first-seen path recorded for future collision messages
       continue;
     }
     seenAt.set(name, dir);

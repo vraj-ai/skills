@@ -1,46 +1,62 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
-import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { cleanup, makeTmpDir } from './helpers.js';
+import { copyPrReview } from '../standalone/pr-review/scripts/copy.mjs';
 
-test('copy helper backs up existing workflow and is idempotent', async () => {
-  const { copyPrReview } = await import('../standalone/pr-review/scripts/copy.mjs');
-  const tmp = await mkdtemp(path.join(os.tmpdir(), 'vskills-pr-test-'));
-  try{
-    // first install
-    let r1 = await copyPrReview({targetRoot: tmp});
-    assert.ok(r1.includes('installed') || r1.includes('installed'));
-    assert.ok((await fs.stat(path.join(tmp,'.github/workflows/pr-review.yml'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.github/workflows/pr-fix.yml'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.vskills/review.yml'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.vskills/pr-review/system.md'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.vskills/pr-review/fix.md'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.vskills/pr-review/parse-fix-response.mjs'))).isFile());
-    assert.ok((await fs.stat(path.join(tmp,'.vskills/pr-review/parse-review-config.mjs'))).isFile());
-    // second is idempotent (up-to-date or skipped-exists)
-    let r2 = await copyPrReview({targetRoot: tmp});
-    assert.ok(r2.every(v=>['up-to-date','skipped-exists','installed','updated'].includes(v)) || r2.includes('skipped-exists'));
-    // modify target and ensure backup on overwrite
-    await fs.writeFile(path.join(tmp,'.github/workflows/pr-review.yml'), 'custom', 'utf8');
-    let r3 = await copyPrReview({targetRoot: tmp});
-    // should have updated and backed up
-    const backupDir = path.join(tmp,'.vskills-backup');
-    const files = await fs.readdir(backupDir).catch(()=>[]);
-    assert.ok(files.some(f=>f.startsWith('pr-review.yml-')), 'backup created');
-  } finally { await rm(tmp,{recursive:true, force:true}); }
+const skill = path.resolve('standalone/pr-review');
+const files = [
+  ['templates/pr-review.yml', '.github/workflows/pr-review.yml'],
+  ['templates/pr-fix.yml', '.github/workflows/pr-fix.yml'],
+  ['templates/prompt/system.md', '.vskills/pr-review/system.md'],
+  ['templates/prompt/fix.md', '.vskills/pr-review/fix.md'],
+  ['scripts/parse-fix-response.mjs', '.vskills/pr-review/parse-fix-response.mjs'],
+  ['scripts/parse-review-config.mjs', '.vskills/pr-review/parse-review-config.mjs'],
+  ['templates/review.yml', '.vskills/review.yml'],
+];
+
+async function checkInstall(root, results) {
+  assert.deepEqual(results, files.map(() => 'installed'));
+  for (const [source, target] of files) {
+    assert.deepEqual(await fs.readFile(path.join(root, target)), await fs.readFile(path.join(skill, source)), target);
+  }
+}
+
+test('copy preserves user config and backs up only changed workflows', async (t) => {
+  const targetRoot = await makeTmpDir();
+  t.after(() => cleanup(targetRoot));
+  const backup = path.join(targetRoot, '.vskills-backup');
+  const config = path.join(targetRoot, '.vskills/review.yml');
+  await checkInstall(targetRoot, await copyPrReview({ targetRoot }));
+  await fs.writeFile(config, 'custom config');
+  const unchanged = [...Array(6).fill('up-to-date'), 'skipped-exists'];
+  assert.deepEqual(await copyPrReview({ targetRoot }), unchanged);
+  await assert.rejects(fs.stat(backup), { code: 'ENOENT' });
+
+  const workflow = path.join(targetRoot, '.github/workflows/pr-review.yml');
+  await fs.writeFile(workflow, 'custom workflow');
+  assert.deepEqual(await copyPrReview({ targetRoot }), ['updated', ...unchanged.slice(1)]);
+  const backups = await fs.readdir(backup);
+  assert.equal(backups.length, 1);
+  assert.match(backups[0], /^pr-review\.yml-/);
+  assert.equal(await fs.readFile(path.join(backup, backups[0]), 'utf8'), 'custom workflow');
+  assert.deepEqual(await fs.readFile(workflow), await fs.readFile(path.join(skill, 'templates/pr-review.yml')));
+  assert.equal(await fs.readFile(config, 'utf8'), 'custom config');
 });
 
-test('copy helper never stores secret and review.yml has no secret value', async () => {
-  const cfg = await fs.readFile(path.join(process.cwd(), 'standalone/pr-review/templates/review.yml'), 'utf8');
-  assert.ok(!cfg.includes('sk-'));
-  assert.match(cfg, /secretName/);
-});
-
-test('standalone/pr-review skill is discoverable', async () => {
-  const { discoverSkills } = await import('../src/discovery.js');
-  const { skills, warnings } = await discoverSkills(process.cwd());
-  assert.ok(skills.has('pr-review'), 'pr-review discovered');
-  assert.equal(warnings.filter(w=>w.includes('pr-review')).length, 0);
+test('installed copy CLI runs directly and via symlink in paths with spaces', async (t) => {
+  const root = await makeTmpDir('installed skills ');
+  t.after(() => cleanup(root));
+  const installed = path.join(root, 'pr-review');
+  await fs.cp(skill, installed, { recursive: true });
+  const cli = path.join(installed, 'scripts/copy.mjs');
+  const link = path.join(root, 'linked copy.mjs');
+  await fs.symlink(cli, link);
+  for (const entry of [cli, link]) {
+    const target = path.join(root, path.basename(entry) + ' target');
+    const stdout = execFileSync(process.execPath, [entry, target], { cwd: root, encoding: 'utf8' });
+    await checkInstall(target, JSON.parse(stdout));
+  }
 });

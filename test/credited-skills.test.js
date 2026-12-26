@@ -25,7 +25,7 @@ test('the credited vendor skill is discoverable with a real operational body', a
     assert.ok(skills.has(name), 'missing discovered skill: ' + name);
     const { data, body } = await readSkill(name);
     assert.equal(data.name, name);
-    assert.ok(String(data.description).trim(), name + ' needs a trigger description');
+    assert.ok(typeof data.description === 'string' && data.description.trim(), name + ' needs a trigger description');
     assert.ok(body.trim().length > 80, name + ' needs an operational body');
   }
 });

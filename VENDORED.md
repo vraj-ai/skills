@@ -32,16 +32,25 @@ never copied in, and every kept skill stands alone without it.
 
 ## Third-party packs
 
-These trees are complete upstream copies. They sit outside the vskills
-catalogue: src/discovery.js skips the third-party directory, so vskills init
-does not install them and they do not change the kept skill set. Re-vendor
-only after reviewing the upstream diff and its license.
+These trees retain the full file inventory of the pinned snapshots with the
+local corrections listed below. Discovery skips `third-party/`, so these
+edits affect the bundled references only. The pack installer fetches its own
+upstream checkouts. On refresh, compare each correction with the new source
+and keep only those still needed. Review the license and run
+`node --test test/third-party-packs.test.js`.
 
 ### Matt Pocock
 
 third-party/mattpocock/skills is mattpocock/skills at commit
 49dd158d1076134a641b33efb035946536778336, MIT. The license file is
 third-party/mattpocock/LICENSE. Copyright Matt Pocock.
+
+The following corrections are local to `skills/`.
+
+- `engineering/wizard/template.sh` stops before overwriting the environment
+  file if filtering fails.
+- `in-progress/setup-ts-deep-modules/SKILL.md` distinguishes four principles
+  from the five active dependency-cruiser checks.
 
 ### Addy Osmani
 
@@ -52,6 +61,18 @@ third-party/addyosmani/LICENSE. Copyright Addy Osmani. Skill files refer to
 the references directory one level above skills, so that directory is part of
 the copy.
 
+The following examples have local corrections.
+
+- `skills/constraint-driven-development/references/floor-guard.md` reports
+  rule and path only, normalizes Git diff paths and exempts the guard's own
+  pattern declarations.
+- `references/performance-checklist.md` registers INP once.
+- Under `skills/`, the `SKILL.md` examples in `frontend-ui-engineering`
+  pass task handlers, `code-simplification` preserves the result shape,
+  `observability-and-instrumentation` names the escalation destination,
+  `shipping-and-launch` covers threshold equality and `documentation-and-adrs`
+  describes the fixed window correctly.
+
 ### Frontend design
 
 third-party/frontend-design is the frontend-design skill from
@@ -60,3 +81,6 @@ dbd4588f9e1033efb41dad4bef2f7947c8993d44, Apache-2.0. The license file is
 third-party/frontend-design/LICENSE.txt. This is the design skill the fleet
 roster audit measured and did not prune. design-an-interface is not in
 this tree.
+
+Local correction in `SKILL.md` identifies the two example class selectors
+as having equal specificity.

@@ -10,8 +10,9 @@
 
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CONTEXT = join(ROOT, 'CONTEXT')
 const CHECK = process.argv.includes('--check')
 
@@ -39,7 +40,7 @@ const GROUPS = [
   ]},
 ]
 
-/** First `# ` heading, minus any leading number. */
+/** First `# ` heading, or the file name without .md. */
 function title(body, fallback) {
   const m = body.match(/^#\s+(.+)$/m)
   return m ? m[1].trim() : fallback.replace(/\.md$/, '')

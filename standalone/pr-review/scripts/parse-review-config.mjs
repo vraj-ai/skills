@@ -42,13 +42,40 @@ export function parseReviewConfig(text) {
       parent[key] = scalar(rawValue);
     }
   }
+  const approval = root.statusChecks?.autoApprovePrs;
+  for (const filters of [root.when?.filters, approval?.filters]) {
+    if (filters !== undefined && (!Array.isArray(filters) || filters.length)) {
+      throw new Error('Review filters are unsupported. Remove filters before enabling review.');
+    }
+  }
+  if (approval?.customInstructions) throw new Error('Custom auto-approval instructions are unsupported');
   return root;
+}
+
+// Resolve only trusted base configuration. Never send another provider's key
+// as a fallback, even when both secrets are present on the runner.
+export function reviewModel(model = {}, env = {}) {
+  const { provider = 'none' } = model;
+  if (provider === 'none') return null;
+  if (!['openai', 'openrouter', 'compat'].includes(provider) || model.auth !== 'apikey') {
+    throw new Error('Expected openai, openrouter or compat with apikey authentication');
+  }
+  const secretName = provider === 'openrouter' ? 'OPENROUTER_API_KEY' : 'OPENAI_API_KEY';
+  if (model.secretName !== secretName) throw new Error(`Expected secretName ${secretName} for ${provider}`);
+  const name = env.REVIEW_MODEL || model.model;
+  const base = env.REVIEW_API_BASE || model.baseUrl || (provider === 'openai' ? 'https://api.openai.com/v1'
+    : provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : '');
+  if (typeof name !== 'string' || !name.trim() || !/^https:\/\//.test(base)) {
+    throw new Error('A model name and HTTPS API base are required');
+  }
+  return { secretName, model: name, baseUrl: base.replace(/\/+$/, '') };
 }
 
 async function main() {
   const [input, output] = process.argv.slice(2);
   if (!input || !output) throw new Error('usage: parse-review-config.mjs <input> <output>');
   const parsed = parseReviewConfig(await readFile(input, 'utf8'));
+  parsed.model = reviewModel(parsed.model, process.env);
   await writeFile(output, `${JSON.stringify(parsed)}\n`, 'utf8');
 }
 

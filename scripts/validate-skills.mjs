@@ -15,7 +15,7 @@
 //   - .cursor/skills/*/SKILL.md (project-local, not catalogue) passes the
 //     same frontmatter and relative-link checks
 //
-// Imported by test/evals-structure.test.js for CI, and runnable standalone:
+// Imported by test/evals-structure.test.js, and runnable standalone:
 //
 //   node scripts/validate-skills.mjs          # exit 1 on any violation
 //   node scripts/validate-skills.mjs --json   # machine-readable report
@@ -29,14 +29,10 @@ import { invocationAction } from './run-tests.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// Skill names that shipped and were later cut. Invoking one advertises a skill
-// that no longer exists. evals/retired-names.json is the single source —
-// test/catalogue.test.js scans tracked files with the same list.
-
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const MIN_DESCRIPTION = 40;
 const MAX_DESCRIPTION = 1024;
-const LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
+const LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g;
 
 function stripFences(text) {
   return text.replace(/```[\s\S]*?```/g, '');
@@ -59,10 +55,9 @@ async function markdownFiles(dir) {
 async function relativeLinkViolations(root, file, text) {
   const violations = [];
   for (const match of stripFences(text).matchAll(LINK)) {
-    const raw = match[1].trim();
-    if (!raw || raw.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+    const raw = match[1];
+    if (raw.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
     const target = raw.split('#')[0];
-    if (!target) continue;
     const resolved = path.resolve(path.dirname(file), target);
     try {
       await stat(resolved);
@@ -75,6 +70,28 @@ async function relativeLinkViolations(root, file, text) {
     }
   }
   return violations;
+}
+
+async function lintMarkdown(root, dir, content, body, invocation, violations) {
+  const skillMd = path.join(dir, 'SKILL.md');
+  const file = path.relative(root, skillMd);
+  const header = content.slice(0, content.length - body.length);
+  const firstLine = header.split('\n').length;
+  // Our subset parser accepts plain scalars that YAML harnesses reject.
+  const description = header.match(/^description:[ \t]*(.*)$/m)?.[1].trim();
+  if (description && !/^(['"]).*\1$/.test(description) && /:\s/.test(description)) {
+    violations.push({ file, rule: 'description', detail: 'quote a description containing a colon followed by whitespace' });
+  }
+
+  body.split('\n').forEach((line, i) => {
+    if (invocation.test(line)) {
+      violations.push({ file, rule: 'retired-name', detail: `line ${firstLine + i}: invokes a retired skill` });
+    }
+  });
+  for (const md of await markdownFiles(dir)) {
+    const text = md === skillMd ? body : await readFile(md, 'utf8');
+    violations.push(...await relativeLinkViolations(root, md, text));
+  }
 }
 
 // The intent table's skill column is a cross-reference into the catalogue.
@@ -116,11 +133,6 @@ export async function validateSkills(root = repoRoot) {
     const file = path.join(rel, 'SKILL.md');
     const content = await readFile(path.join(skill.dir, 'SKILL.md'), 'utf8');
     const { data, body } = parseFrontmatter(content);
-    // Our subset parser accepts plain scalars that YAML harnesses reject.
-    const description = content.split(/^---\s*$/m, 2)[1]?.match(/^description:[ \t]*(.*)$/m)?.[1].trim();
-    if (description && !/^(['"]).*\1$/.test(description) && /:\s/.test(description)) {
-      violations.push({ file, rule: 'description', detail: 'quote a description containing a colon followed by whitespace' });
-    }
     const vendored = typeof data.source === 'string' && data.source.length > 0;
 
     if (name !== path.basename(skill.dir)) {
@@ -147,23 +159,13 @@ export async function validateSkills(root = repoRoot) {
         detail: `description too long (${skill.description.length} > ${MAX_DESCRIPTION} chars) — routing context is a budget`,
       });
     }
-    for (const dep of skill.dependencies ?? []) {
+    for (const dep of skill.dependencies) {
       if (!skills.has(dep)) {
         violations.push({ file, rule: 'dependencies', detail: `depends on missing skill "${dep}"` });
       }
     }
 
-    body.split('\n').forEach((line, i) => {
-      if (invocation.test(line)) {
-        violations.push({ file, rule: 'retired-name', detail: `line ${i + 1}: invokes a retired skill` });
-      }
-    });
-
-    const skillMd = path.join(skill.dir, 'SKILL.md');
-    for (const md of await markdownFiles(skill.dir)) {
-      const text = md === skillMd ? body : await readFile(md, 'utf8');
-      violations.push(...await relativeLinkViolations(root, md, text));
-    }
+    await lintMarkdown(root, skill.dir, content, body, invocation, violations);
 
     if (name === 'route') {
       for (const target of routeTableTargets(body)) {
@@ -241,15 +243,7 @@ async function lintProjectLocalSkills(root, violations, invocation) {
     if (data.version !== undefined && data.version !== '' && !SEMVER.test(String(data.version))) {
       violations.push({ file, rule: 'version', detail: `version "${data.version}" is not semver` });
     }
-    body.split('\n').forEach((line, i) => {
-      if (invocation.test(line)) {
-        violations.push({ file, rule: 'retired-name', detail: `line ${i + 1}: invokes a retired skill` });
-      }
-    });
-    for (const md of await markdownFiles(dir)) {
-      const text = md === skillMd ? body : await readFile(md, 'utf8');
-      violations.push(...await relativeLinkViolations(root, md, text));
-    }
+    await lintMarkdown(root, dir, content, body, invocation, violations);
   }
 }
 
