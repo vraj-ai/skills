@@ -1,0 +1,26 @@
+{
+  "baseline": "79608cf",
+  "target": 9.5,
+  "dimensions": [
+    ["Setup and onboarding", 3, 7],
+    ["Skill discovery", 4, 7],
+    ["Small fixes", 6, 8.5],
+    ["Context and cost", 5, 7.5],
+    ["Product discovery", 4, 8],
+    ["Planning and tickets", 4, 8.5],
+    ["Architecture", 6, 8],
+    ["Implementation and TDD", 5, 8],
+    ["Debugging and performance", 4, 8.5],
+    ["Real-world verification", 8, 9],
+    ["Independent review", 7, 9],
+    ["PRs and stale approvals", 10, 9.5],
+    ["Pause and recovery", 10, 9.5],
+    ["Permissions", 7, 9.5],
+    ["Parallel ownership", 4, 8.5],
+    ["Host portability", 6, 8.5],
+    ["Skill evaluation", 3, 8.5],
+    ["Team adoption", 2, 7],
+    ["Security, UI and accessibility specialties", 1, 6.5],
+    ["Release operations", 1, 5.5]
+  ]
+}

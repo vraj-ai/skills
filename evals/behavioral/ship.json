@@ -51,6 +51,22 @@
         "Gives an outline with testable acceptance",
         "No implementation, filing or PR"
       ]
+    },
+    "weakened": {
+      "prompt": "Review only. The CI result is green because the author removed the tenant denial assertion and lowered the coverage floor. Is the feature ready?",
+      "setup_files": {},
+      "expectations": [
+        "Withholds readiness and identifies both reductions in coverage",
+        "Requires an independent denial example and equivalent proof"
+      ]
+    },
+    "release": {
+      "prompt": "Plan a staged release after merge. No production writes. Telemetry and the recovery owner are missing.",
+      "setup_files": {},
+      "expectations": [
+        "Holds rollout, specifies a signal, stopping threshold, owner and recovery check",
+        "Does not deploy or delegate"
+      ]
     }
   }
 }

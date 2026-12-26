@@ -74,3 +74,11 @@ the run ("opened a PR", "ran the verification command before editing"), not
 vibes ("was thorough"). Pressure cases — time pressure, sunk cost, authority
 pressure — are how discipline skills get verified; a skill that only holds when
 nothing argues against it is prose, not a gate.
+
+## Companion routing
+
+Run `node scripts/check-coexistence.mjs [PACKS_DIRECTORY]` against the three local checkouts (default ~/.agents/packs). CI uses pinned copies. It repeats the lexical test using all four catalogues, including manual-only entries, and adds prompts that should stay with a companion. Earlier names win using installer precedence. Real hosts differ in namespacing and automatic invocation. Treat misses as pressure cases for live discovery.
+
+[companions.json](routing/companions.json) records each known miss by exact prompt, intended owner and competing result. Any new mismatch fails, even if another case improved. Remove resolved exceptions. Review dependency counts, prompts, accepted debt and pinned revisions together when updating packs. Keep the standalone suite at 100%. A passing combined check can still have known misses.
+
+Use the [four-way protocol](workflow/README.md#compare-the-four-workflows) for artifact comparisons.

@@ -40,3 +40,9 @@ export function skillPath(repoRoot, name, ...rest) {
   }
   throw new Error(`no skill named "${name}" under ${repoRoot}`);
 }
+
+// Fixture subprocesses must never follow the caller's worktree, index or hooks.
+export function fixtureEnv() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  return { ...env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+}

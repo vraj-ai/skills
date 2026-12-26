@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { validateTargets } from '../standalone/setup-vskills/scripts/targets.mjs';
+import { parseInstallConfig, validateTargets } from '../standalone/setup-vskills/scripts/targets.mjs';
 
 export function defaultTargets() {
   return [path.join(os.homedir(), '.claude', 'skills')];
@@ -14,7 +14,7 @@ export function configPath(installRoot) {
 export async function readConfig(installRoot) {
   try {
     const raw = await readFile(configPath(installRoot), 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = parseInstallConfig(raw);
     if (parsed.targets !== undefined) validateTargets(parsed.targets, installRoot);
     const targets = parsed.targets?.length ? parsed.targets : defaultTargets();
     // An empty array is corrupt state we wrote ourselves (the now-fixed
@@ -40,7 +40,7 @@ export async function readConfig(installRoot) {
 export async function writeConfig(installRoot, patch) {
   let current = {};
   try {
-    current = JSON.parse(await readFile(configPath(installRoot), 'utf8'));
+    current = parseInstallConfig(await readFile(configPath(installRoot), 'utf8'));
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }

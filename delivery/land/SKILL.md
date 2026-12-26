@@ -1,7 +1,7 @@
 ---
 name: land
-version: 2.4.0
-description: Checks readiness of an open PR or stack, handles conflicts, stale approvals, failing checks and review threads, and watches CI when requested. Merges only the verified bottom-up run with authority, including overnight or by morning.
+version: 2.4.1
+description: Checks readiness of an open PR or stack, handles conflicts, stale approvals, failing checks and review threads, and watches CI when requested. For overnight requests to merge everything by morning, stops at the first unready PR. Merges only the verified bottom-up run with authority.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
 recommended: false

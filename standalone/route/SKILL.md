@@ -1,7 +1,7 @@
 ---
 name: route
-version: 1.6.0
-description: Map a task to the right vskills skill — reads what the user is trying to do, names the matching skill (or sequence), and hands back a paste-ready invocation. Use when unsure which skill fits, where to start, or what to run, or as the entry point to the pipeline.
+version: 1.7.0
+description: Answers which skill fits a task, where to start and what the user should run next in the pipeline. Maps intent to a vskills entry point or sequence and returns a paste-ready invocation. Routing alone starts no work.
 disable-model-invocation: true
 dependencies: [ship-record]
 argument-hint: "[what you're trying to do]"
@@ -17,6 +17,8 @@ recommend A for a direct answer, B for solo delivery, C for independent
 review, advice or a council, D for separate worker assignments or E for
 parallel work with integrated review. For an unset preference explain the
 classification and give options. Routing alone never dispatches agents.
+Route by requested outcome before matching a specialty. A ticket through a PR stays with vskills ship, even if it mentions a pack, testing or design. Existing PR readiness goes to land. A local pause or continuation stays with snapshot or resume-work. An explicitly named standalone specialist owns only its requested task. Qualify ambiguous names by pack. Production launch planning belongs to shipping-and-launch when available and grants no deploy authority.
+
 The everyday commands are `ship`, `land`, `snapshot` and `resume-work`.
 Use the specialist table when the user requests just one part.
 
@@ -26,7 +28,7 @@ Use the specialist table when the user requests just one part.
 | Turn an agreed outcome into tracker work | `issues` |
 | Build a feature, fix, or referenced issue end to end, from context through design, issues, build, and land | `ship` |
 | The codebase feels generated or messy before a new feature | `ship` (clean up only if needed to build or verify safely) |
-| Drive open PRs to merged: checks, threads, stacks, overnight runs | `land` |
+| Check open PRs, threads or stacks and merge only with explicit authority | `land` |
 | Understand a subsystem, a call chain, or a blast radius — no changes | `investigate` |
 | A bug or regression whose cause isn't known | `debug` |
 | Checkpoint unfinished work for a later session | `snapshot` |

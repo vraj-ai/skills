@@ -1,7 +1,7 @@
 ---
 name: resume-work
-version: 2.10.0
-description: Resumes stopped or paused work from a previous session, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
+version: 2.11.0
+description: Resumes stopped or paused work from the last session’s notes, a previous agent, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
 recommended: true

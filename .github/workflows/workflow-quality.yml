@@ -1,0 +1,40 @@
+name: Workflow quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  workflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/validate-skills.mjs && npm test
+      # Pinned comparison inputs live outside skill discovery. Read metadata only.
+      - uses: actions/checkout@v4
+        with:
+          repository: cursor/plugins
+          ref: 3f7f415a493a0d5d42c8a178469f0146e8e7f6a1
+          path: node_modules/packs/pstack
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: addyosmani/agent-skills
+          ref: 702dac3bb2282d8c88c003acb15070e21331cd08
+          path: node_modules/packs/addyosmani
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mattpocock/skills
+          ref: 688f28b1fffc493a91d0d92f4a41ec1a8a853194
+          path: node_modules/packs/mattpocock
+          persist-credentials: false
+      - run: node scripts/check-coexistence.mjs node_modules/packs
+      - run: node scripts/workflow-review.mjs

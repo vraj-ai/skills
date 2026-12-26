@@ -1,7 +1,7 @@
 ---
 name: ship
-version: 5.5.0
-description: Finds the next ready issue or executes a ticket end to end. Builds a feature, implements a small typo fix, contained file change or public API change, works through design and opens a verified PR when authorized. A queue lookup alone stops at the list.
+version: 5.6.0
+description: Finds the next ready issue or executes a ticket end to end. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
 argument-hint: "[feature, issue, or task]"
@@ -33,7 +33,7 @@ Unless the Small exception applies, start a record per ship-record's `references
 
 ## Resolve uncertainty
 
-Use only the steps that affect a decision. Reuse results across skills.
+Keep one delivery owner. Borrow a technique without inheriting another workflow's commands, delegation or commit rules. For ambiguous domains, consequential design, specialist risks or an explicitly requested launch assessment consult [focused checks](references/specialists.md). Load only the relevant specialist. Reuse results and report decisions, evidence and remaining risks once.
 
 - Trace unfamiliar behavior with `/how`. For regressions or hidden constraints consult `/recall` and `/why`. Explain consequential choices up front. Use `/teach` when a walkthrough helps.
 - State the data shape for meaningful logic. Use `/architect` for competing designs or changes to shared contracts. Prototype testable alternatives, use `/grill` for unresolved product choices, and `/interrogate` for contested designs before building.
@@ -43,7 +43,7 @@ Resolve pstack through the host skill loader, `pstack:<name>`, then `~/.agents/p
 
 ## Build and prove
 
-Reproduce defects first where feasible. Make the smallest complete change. Leave existing unrelated complexity alone. Use scoped `/untangle-codebase` only when the current structure prevents a safe fix or a credible test. Never recursively launch cleanup.
+Reproduce defects first where feasible. For changed logic, exercise one public behavior at a time with an independent expected result. Make the smallest complete change. Leave existing unrelated complexity alone. Use scoped `/untangle-codebase` only when the current structure prevents a safe fix or a credible test. Never recursively launch cleanup.
 
 For complex work use the relevant Feature or Bug-fix guidance from `/poteto-mode` inside this skill. Keep coupled changes together, even across modules.
 
@@ -51,7 +51,7 @@ Use advisors for design and independent reviewers for the patch. A swarm require
 
 Run focused checks and the issue and repo verification after the last edit. Use `verify-<app>` on the actual surface, including setup, evidence and cleanup. Report missing coverage and pre-existing failures. Before declaring `verify-<app>` missing, run `git fetch` and `vskills doctor --project` where authorized. If offline, report freshness as unknown. When a user-facing repo truly has none, say so in the PR and offer `/create-verification-skill`. Inconclusive evidence cannot pass.
 
-Review the diff for new duplication, hidden dependencies, unnecessary wrappers or special cases. Fix regressions and reverify. Avoid unrelated redesign.
+Review the diff against the acceptance criteria and project standards. Check for new duplication, hidden dependencies, unnecessary wrappers or special cases. Compare tests, exclusions, CI commands and thresholds with the base. When those change, run the bundled [quality scan](scripts/check-quality.mjs) with Node and the merge base from the working tree. Inspect its signals and untracked files. A clean scan alone proves nothing. Skipped cases, removed assertions, new suppressions or relaxed limits require justification and equivalent proof before readiness. Fix regressions and reverify. Avoid unrelated redesign.
 
 ## Review and deliver
 

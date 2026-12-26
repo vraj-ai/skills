@@ -8,8 +8,8 @@ import { hashDir } from '../hash.js';
 
 // Check the selection even when an interrupted update never recorded a skill.
 // Older installations without a saved selection follow update's manifest roots.
-export async function runDoctor({ repoRoot, installRoot, targets, selection }) {
-  const { skills, warnings } = await discoverSkills(repoRoot);
+export async function runDoctor({ repoRoot, installRoot, targets, selection, catalogue }) {
+  const { skills, warnings } = catalogue ?? await discoverSkills(repoRoot);
   const { skills: managed } = await readManifest(installRoot);
   const issues = [...warnings];
   const installed = Object.keys(managed);
