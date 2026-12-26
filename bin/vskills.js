@@ -184,6 +184,12 @@ async function main(argv) {
     return 1;
   }
 
+  if (command === 'doctor' && rest.length === 1 && rest[0] === '--project') {
+    const { ok, text } = describeVerifiers(findProjectVerifiers(process.cwd()));
+    console.log(text);
+    return ok ? 0 : 1;
+  }
+
   const { targets, selection: storedSelection } = await readConfig(installRoot).catch(error => {
     if (command !== 'doctor' || !rest.includes('--full')) throw error;
     // Never guess targets from broken configuration. Independent checks can still run.
@@ -257,14 +263,9 @@ async function main(argv) {
     const inventory = at >= 0 ? flags.splice(at, 2)[1] : undefined;
     if (new Set(flags).size !== flags.length ||
         (at >= 0 && (!full || !inventory || inventory.startsWith('--'))) ||
-        flags.some(flag => !['--full', '--offline'].includes(flag) && !(flag === '--project' && flags.length === 1))) {
+        flags.some(flag => !['--full', '--offline'].includes(flag))) {
       console.error('usage: vskills doctor [--offline] [--full [--inventory FILE]] | doctor --project');
       return 1;
-    }
-    if (rest[0] === '--project') {
-      const { ok, text } = describeVerifiers(findProjectVerifiers(process.cwd()));
-      console.log(text);
-      return ok ? 0 : 1;
     }
     const unverified = reason => ({ issues: [reason], summary: 'vskills doctor: core unverified' });
     let catalogue, core;
