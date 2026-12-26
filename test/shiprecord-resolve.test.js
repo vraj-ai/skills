@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, makeTmpDir } from './helpers.js';
@@ -44,17 +44,11 @@ test('vskills record passes arguments through and propagates the exit code', asy
     const home = path.join(tmp, 'home');
     await fs.mkdir(path.join(home, '.agents', 'skills'), { recursive: true });
     const env = { ...process.env, HOME: home, USERPROFILE: home };
-    // Outside any repository the ship-record script exits 2; a zero would mean
-    // the passthrough swallowed the status, and an ENOENT would mean the
-    // resolver failed despite the bundled fallback.
-    let code;
-    try {
-      execFileSync(process.execPath, [path.join(repo, 'bin', 'vskills.js'), 'record', 'anything'], { cwd: tmp, env, stdio: 'pipe' });
-      code = 0;
-    } catch (error) {
-      code = error.status;
-    }
-    assert.equal(code, 2, 'the ship-record script ran and its exit status survived the passthrough');
+    const result = spawnSync(process.execPath, [
+      path.join(repo, 'bin', 'vskills.js'), 'record', 'verdict', 'compare', 'job', '--pr', '7',
+    ], { cwd: tmp, env, encoding: 'utf8' });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /verdict compare takes no record name/);
   } finally {
     await cleanup(tmp);
   }

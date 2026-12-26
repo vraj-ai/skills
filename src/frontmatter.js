@@ -9,9 +9,6 @@ export function parseFrontmatter(content) {
     throw new FrontmatterError('missing opening --- delimiter');
   }
   const lines = content.split('\n');
-  if (lines[0].trim() !== '---') {
-    throw new FrontmatterError('missing opening --- delimiter');
-  }
   let end = -1;
   for (let i = 1; i < lines.length; i++) {
     if (lines[i].trim() === '---') {

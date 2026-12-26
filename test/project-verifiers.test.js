@@ -14,16 +14,27 @@ test('doctor --project finds a verifier the checkout is missing', async (t) => {
   const repo = path.join(root, 'repo');
   await fs.mkdir(repo);
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' }).trim();
-  const doctor = (cwd = repo) => {
-    const { status, stdout } = spawnSync(process.execPath, [bin, 'doctor', '--project'], {
-      cwd, encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root },
+  const doctor = (cwd = repo, env = {}) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [bin, 'doctor', '--project'], {
+      cwd, encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ...env },
     });
-    return { status, stdout };
+    return { status, stdout, stderr };
   };
-  assert.equal(doctor().status, 1);
+  assert.match(doctor().stdout, /not inside a git repository/);
   git('init', '-q', '-b', 'main');
   git('commit', '-q', '--allow-empty', '-m', 'one');
   assert.match(doctor().stdout, /no verify-\* skill on any known branch/);
+
+  const missing = doctor(repo, { PATH: root });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout + missing.stderr, /git.*ENOENT|git.*not found/i);
+
+  const broken = path.join(root, 'broken-index');
+  await fs.writeFile(broken, 'invalid');
+  const failed = doctor(repo, { GIT_INDEX_FILE: broken });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout + failed.stderr, /index file|index signature/i);
+  assert.doesNotMatch(failed.stdout, /no verify-|not inside/);
 
   git('switch', '-q', '-c', 'topic');
   await writeSkill(repo, '.agents/skills/verify-app', { name: 'verify-app' });
@@ -38,6 +49,11 @@ test('doctor --project finds a verifier the checkout is missing', async (t) => {
   assert.match(result.stdout, /not on the default branch, only verify-app on topic/);
 
   git('update-ref', 'refs/remotes/origin/main', 'topic');
+  result = doctor();
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /verify-app on origin\/main, missing here/);
+
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');
   result = doctor();
   assert.equal(result.status, 0);
   assert.match(result.stdout, /verify-app on origin\/main, missing here/);

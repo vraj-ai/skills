@@ -29,6 +29,15 @@ export function mentionedPulls(text, repo) {
   };
   for (const { pr } of parseVerdicts(text)) add(repo, pr, true);
   for (const [, where, number] of text.matchAll(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g)) add(where, number, true);
+  for (const [, where, number] of text.matchAll(/(?<![\w/])([\w.-]+\/[\w.-]+)#(\d+)\b/g)) add(where, number, false);
+  // The Work template puts PR after Issue and Branch, even without a header.
+  let inWork = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*##\s/.test(line)) inWork = /^\s*##\s+Work\s*$/.test(line);
+    if (!inWork) continue;
+    const row = line.match(/^\s*\|[^|]*\|[^|]*\|\s*#?(\d+)\s*\|/);
+    if (row) add(repo, row[1], true);
+  }
   for (const [, number] of text.matchAll(/\bPRs?\s+#?(\d+)\b/gi)) add(repo, number, true);
   for (const [, number] of text.matchAll(/(?<![\w/])#(\d+)\b/g)) add(repo, number, false);
   return [...found.values()];

@@ -43,6 +43,18 @@ function normalizeRepo(url) {
   return (url ?? '').trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
 }
 
+function matchesRepo(origin, repo) {
+  try {
+    // Apply global insteadOf rules without trusting the cached checkout's config.
+    const expected = execFileSync('git', ['ls-remote', '--get-url', repo], {
+      cwd: path.parse(process.cwd()).root, encoding: 'utf8', stdio: 'pipe',
+    });
+    return normalizeRepo(origin) === normalizeRepo(expected);
+  } catch {
+    return false;
+  }
+}
+
 function gitOrigin(dir) {
   try {
     // Not `git config --get remote.origin.url`: a multi-valued key returns the
@@ -60,7 +72,7 @@ function checkout(pack, packsDir, log) {
   try {
     if (existsSync(path.join(dir, '.git'))) {
       const origin = gitOrigin(dir);
-      if (!origin || (pack.repo && normalizeRepo(origin) !== normalizeRepo(pack.repo))) {
+      if (!origin || (pack.repo && !matchesRepo(origin, pack.repo))) {
         // Never silently pull an unvalidated upstream — a renamed or missing
         // origin would make a bare pull follow whatever the branch tracks.
         // And never delete a checkout that might not be ours: name the fix.
@@ -138,16 +150,16 @@ async function writeLockfile(installRoot, lockfile) {
 
 function recordSource(lockfile, pack, root, override, dirs) {
   const isGit = existsSync(path.join(root, '.git'));
-  const head = gitHead(root);
+  const head = isGit ? gitHead(root) : null;
   // A failed clone can leave an empty directory. Keep the last known entry.
-  if (!isGit && !head && !dirs.length) return;
+  if (!isGit && !dirs.length) return;
   const entry = {
     repo: pack.repo ?? null,
     head,
     updated: new Date().toISOString(),
     ...(override ? { override: true } : {}),
   };
-  const origin = gitOrigin(root);
+  const origin = isGit ? gitOrigin(root) : null;
   if (origin) entry.origin = origin;
   // A temporarily unreadable head must not erase a previously good one
   // for the same git checkout; a genuine non-git source records null.
@@ -185,7 +197,7 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
     sourceDirs.push(sourceDir);
     const dirs = (await skillDirs(sourceDir, pack.skip))
       .filter((dir) => !pack.only || pack.only.includes(path.basename(dir)));
-    if (local && !dirs.length) issues.push(`${pack.id}: no matching skills at ${root}`);
+    if (!dirs.length) (local ? issues : log).push(`${pack.id}: no matching skills at ${sourceDir}`);
     if (!local) recordSource(lockfile, pack, root, override, dirs);
     for (const dir of dirs) {
       const name = path.basename(dir);
@@ -262,14 +274,15 @@ export async function packStatus({ installRoot, packs = PACKS, packsDir, remote 
   const rows = [];
   for (const pack of packs) {
     const entry = lockfile.packs?.[pack.id];
-    const override = process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
+    const override = pack.dir || process.env[`VSKILLS_PACK_${pack.id.toUpperCase()}`];
     const liveDir = override ? path.resolve(override) : packsDir ? path.join(packsDir, pack.id) : null;
     const liveExists = liveDir != null && existsSync(liveDir);
+    const isOverride = Boolean(override || (!liveExists && entry?.override));
     // A live checkout that exists but yields no head is unresolved — the
     // lockfile may not rescue it, because it describes a past install, not
     // the directory the machine actually has. Only with no live checkout at
     // all is the lockfile the best evidence left.
-    const liveHead = liveExists ? gitHead(liveDir) : null;
+    const liveHead = liveExists && existsSync(path.join(liveDir, '.git')) ? gitHead(liveDir) : null;
     const installed = liveExists ? liveHead : entry?.head ?? null;
     const repo = pack.repo ?? entry?.repo ?? null;
     if (!liveExists && !entry) {
@@ -277,18 +290,18 @@ export async function packStatus({ installRoot, packs = PACKS, packsDir, remote 
       continue;
     }
     if (!installed) {
-      rows.push({ id: pack.id, state: 'unresolved', installed: null, upstream: null, override: Boolean(entry?.override || override) });
+      rows.push({ id: pack.id, state: 'unresolved', installed: null, upstream: null, override: isOverride });
       continue;
     }
     const origin = liveExists ? gitOrigin(liveDir) : entry?.origin ?? null;
-    if (origin && repo && normalizeRepo(origin) !== normalizeRepo(repo)) {
-      rows.push({ id: pack.id, state: 'repo-mismatch', installed, upstream: null, override: Boolean(entry?.override || override) });
+    if (origin && repo && !matchesRepo(origin, repo)) {
+      rows.push({ id: pack.id, state: 'repo-mismatch', installed, upstream: null, override: isOverride });
       continue;
     }
     const upstream = repo ? await remote(repo) : null;
     const state = upstream == null ? 'upstream-unknown'
       : upstream === installed ? 'current' : 'differs';
-    rows.push({ id: pack.id, state, installed, upstream, override: Boolean(entry?.override || override) });
+    rows.push({ id: pack.id, state, installed, upstream, override: isOverride });
   }
   return rows;
 }
@@ -309,7 +322,10 @@ async function main() {
         const remedy = row.override ? 'update the override checkout, or unset the override and re-run install-packs' : 're-run install-packs to update';
         console.log(`${row.id}: ${short(row.installed)} installed, upstream is ${short(row.upstream)} — ${remedy}`);
       } else if (row.state === 'repo-mismatch') {
-        console.log(`${row.id}: checkout came from a different repo than configured — delete the pack cache or set the override, then re-run install-packs`);
+        const remedy = row.override
+          ? 'verify the override checkout or unset the override and re-run install-packs'
+          : 'check the cached origin or set the override, then re-run install-packs';
+        console.log(`${row.id}: checkout came from a different repo than configured — ${remedy}`);
       } else if (row.state === 'unresolved') console.log(`${row.id}: present, but no HEAD could be resolved — nothing is known to be installed`);
       else console.log(`${row.id}: ${short(row.installed)} installed, upstream unreadable (offline?)${row.override ? ' — override checkout, never pulled' : ''}`);
     }

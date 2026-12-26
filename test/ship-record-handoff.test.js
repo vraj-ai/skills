@@ -1,42 +1,16 @@
-import { execFile, execFileSync } from 'node:child_process';
-import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir, skillPath } from './helpers.js';
-
-const execFileAsync = promisify(execFile);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const tool = skillPath(path.resolve(__dirname, '..'), 'ship-record', 'scripts', 'ship-record.mjs');
+import { cleanup } from './helpers.js';
+import { makeShipRepo, runShipRecord as run } from './ship-record-helpers.js';
 
 function record({ next = 'Keep going.', extra = '' } = {}) {
   return `# Objective\n\n- Phase: build\n- Size: feature\n- Updated: 2026-01-01T00:00:00.000Z, feat at 0000000, /old\n- Next: ${next}\n${extra}\n## Context\nModel prose.\n`;
 }
 
-async function run(cwd, ...args) {
-  try {
-    const { stdout } = await execFileAsync(process.execPath, [tool, ...args], { cwd });
-    return { code: 0, stdout };
-  } catch (error) {
-    return { code: error.code, stdout: error.stdout ?? '', stderr: error.stderr ?? '' };
-  }
-}
-
-async function makeRepo(text) {
-  const repo = await makeTmpDir('vskills-handoff-');
-  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
-  git('init', '-q', '-b', 'feat');
-  git('config', 'user.name', 't');
-  git('config', 'user.email', 't@t');
-  await fs.writeFile(path.join(repo, 'a.txt'), 'one\n');
-  git('add', '.');
-  git('commit', '-q', '-m', 'one');
-  const dir = path.join(repo, '.git', 'vskills', 'ship');
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, 'job.md'), text);
-  return { repo, git, dir };
+function makeRepo(text) {
+  return makeShipRepo({ branch: 'feat', text });
 }
 
 test('export carries the record plus captured pushed and dirty state', async () => {

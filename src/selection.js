@@ -5,7 +5,7 @@ export class UnknownSkillsError extends Error {
   }
 }
 
-function recommendedNames(skills) {
+export function recommendedNames(skills) {
   return [...skills.values()].filter((s) => s.recommended).map((s) => s.name);
 }
 
@@ -16,7 +16,7 @@ function recommendedNames(skills) {
 // covered instead of being frozen out of a stale name snapshot), or null.
 // `installedNames` is Object.keys(manifest.skills) — used only to migrate a
 // pre-selection install (see below).
-// Returns { names: Set<string>, toPersist: string[] | 'all' | null } —
+// Returns { names: Set<string>, toPersist: string[] | 'all' | 'recommended' | null } —
 // `toPersist` is non-null only when the resolved selection should be
 // (re)written to config: an explicit flag always rewrites; falling back to
 // a derived default because nothing is stored yet also seeds config so the
@@ -44,13 +44,8 @@ export function resolveSelection({ skills, selection, stored, installedNames = [
   } else if (Array.isArray(stored)) {
     result = { names: new Set(stored), toPersist: null };
   } else {
-    // Nothing stored: a non-empty manifest predates selection support — seed
-    // it from what's already installed (unioned with the recommended tier) so
-    // upgrading doesn't silently retire everything else already on disk. A
-    // fresh machine (empty manifest) just gets the recommended tier.
-    // A fresh machine gets exactly the tier, so persist the sentinel and stay
-    // subscribed to it; a migrated install is a genuine one-off set (whatever
-    // happened to be on disk, unioned with the tier), so that one is a snapshot.
+    // Fresh installs follow the recommended tier. Preserve pre-selection
+    // installs by pinning their existing skills together with today's tier.
     const names = new Set([...installedNames, ...recommendedNames(skills)]);
     result = { names, toPersist: installedNames.length === 0 ? 'recommended' : [...names] };
   }

@@ -44,7 +44,7 @@ src/components/
     <CardTitle>Tasks</CardTitle>
   </CardHeader>
   <CardBody>
-    <TaskList tasks={tasks} />
+    <TaskList tasks={tasks} onToggle={onToggle} onDelete={onDelete} />
   </CardBody>
 </Card>
 
@@ -53,7 +53,7 @@ src/components/
   title="Tasks"
   headerVariant="large"
   bodyPadding="md"
-  content={<TaskList tasks={tasks} />}
+  content={<TaskList tasks={tasks} onToggle={onToggle} onDelete={onDelete} />}
 />
 ```
 
@@ -79,20 +79,22 @@ export function TaskItem({ task, onToggle, onDelete }: TaskItemProps) {
 ```tsx
 // Container: handles data
 export function TaskListContainer() {
-  const { tasks, isLoading, error, refetch } = useTasks();
+  const { tasks, isLoading, error, refetch, onToggle, onDelete } = useTasks();
 
   if (isLoading) return <TaskListSkeleton />;
   if (error) return <ErrorState message="Failed to load tasks" retry={refetch} />;
   if (tasks.length === 0) return <EmptyState message="No tasks yet" />;
 
-  return <TaskList tasks={tasks} />;
+  return <TaskList tasks={tasks} onToggle={onToggle} onDelete={onDelete} />;
 }
 
 // Presentation: handles rendering
-export function TaskList({ tasks }: { tasks: Task[] }) {
+type TaskListProps = { tasks: Task[] } & Pick<TaskItemProps, 'onToggle' | 'onDelete'>;
+
+export function TaskList({ tasks, onToggle, onDelete }: TaskListProps) {
   return (
     <ul role="list" className="divide-y">
-      {tasks.map(task => <TaskItem key={task.id} task={task} />)}
+      {tasks.map(task => <TaskItem key={task.id} task={task} onToggle={onToggle} onDelete={onDelete} />)}
     </ul>
   );
 }
@@ -234,7 +236,7 @@ function Dialog({ isOpen, onClose }: DialogProps) {
 
 ```tsx
 // Don't show blank screens
-function TaskList({ tasks }: { tasks: Task[] }) {
+function TaskList({ tasks, onCreateTask }: { tasks: Task[]; onCreateTask: () => void }) {
   if (tasks.length === 0) {
     return (
       <div role="status" className="text-center py-12">

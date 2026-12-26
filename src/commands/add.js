@@ -1,31 +1,31 @@
 import { discoverSkills } from '../discovery.js';
-import { resolveClosure } from '../deps.js';
-import { installOne } from '../install.js';
+import { recommendedNames } from '../selection.js';
+import { dependencyMessage, resolveClosure } from '../deps.js';
+import { blockedDestinations, installOne } from '../install.js';
 import { readManifest, writeManifest } from '../manifest.js';
 import { readConfig, writeConfig } from '../config.js';
 
 export async function runAdd({ names, repoRoot, installRoot, targets }) {
-  const { skills, warnings: discoveryWarnings } = await discoverSkills(repoRoot);
+  const { skills, warnings: messages } = await discoverSkills(repoRoot);
 
   const missing = names.filter((n) => !skills.has(n));
   if (missing.length > 0) {
     return {
       ok: false,
       results: [],
-      messages: [`unknown skill(s): ${missing.join(', ')}`],
-      discoveryWarnings,
+      messages: [...messages, `unknown skill(s): ${missing.join(', ')}`],
+      linkFailures: [],
     };
   }
 
   const { order, errors } = resolveClosure(skills, names);
-  const messages = [...discoveryWarnings];
   for (const err of errors) {
-    if (err.cycle) {
-      messages.push(`dependency cycle detected: ${err.cycle.join(' -> ')} — nothing in this cycle was installed`);
-    } else if (err.missing) {
-      messages.push(`unknown dependency "${err.missing}" referenced — that branch was skipped`);
-    }
+    const impact = err.cycle ? 'nothing in this cycle was installed' : 'that branch was skipped';
+    messages.push(`${dependencyMessage(err)} — ${impact}`);
   }
+
+  const blocked = await blockedDestinations(installRoot, order);
+  if (blocked) return blocked;
 
   const manifest = await readManifest(installRoot);
   const results = [];
@@ -55,9 +55,8 @@ export async function runAdd({ names, repoRoot, installRoot, targets }) {
     // names decide that: a recommended root can pull an opt-in dependency
     // into the closure, and init installs that closure anyway, so it must
     // not end the subscription.
-    const tier = new Set([...skills.values()].filter((s) => s.recommended).map((s) => s.name));
-    const outsideTier = names.filter((n) => !tier.has(n));
-    if (outsideTier.length > 0) {
+    const tier = new Set(recommendedNames(skills));
+    if (names.some((n) => !tier.has(n))) {
       await writeConfig(installRoot, { selection: [...new Set([...tier, ...order])] });
     }
   } else if (Array.isArray(storedSelection)) {
@@ -68,7 +67,6 @@ export async function runAdd({ names, repoRoot, installRoot, targets }) {
     ok: errors.length === 0 && linkFailures.length === 0,
     results,
     messages,
-    discoveryWarnings,
     linkFailures,
   };
 }

@@ -1,31 +1,34 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import path from 'node:path';
 
-async function listFilesSorted(dir, base = dir) {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+async function collectFiles(dir, base, files) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      files.push(...(await listFilesSorted(full, base)));
-    } else if (entry.isFile()) {
-      files.push(path.relative(base, full));
+      await collectFiles(full, base, files);
+    } else if (entry.isFile() || entry.isSymbolicLink()) {
+      files.set(path.relative(base, full), entry.isSymbolicLink());
     }
   }
-  return files.sort();
 }
 
-// Deterministic content hash of a skill folder: sha256 over sorted relative
-// paths and file contents, so moving a folder without changing its content
-// doesn't change the hash, but any file add/remove/edit does.
+// Keep the original path-NUL-content-NUL stream for regular files. A leading
+// NUL marks a link (no relative filename can start with NUL). Hash the stored
+// target bytes, even for broken links and cycles.
 export async function hashDir(dir) {
-  const files = await listFilesSorted(dir);
+  const files = new Map();
+  if ((await lstat(dir)).isSymbolicLink()) files.set('', true);
+  else await collectFiles(dir, dir, files);
+
   const hash = createHash('sha256');
-  for (const relPath of files) {
+  for (const relPath of [...files.keys()].sort()) {
+    const full = path.join(dir, relPath);
+    const link = files.get(relPath);
+    if (link) hash.update('\0');
     hash.update(relPath);
     hash.update('\0');
-    hash.update(await readFile(path.join(dir, relPath)));
+    hash.update(link ? await readlink(full, { encoding: 'buffer' }) : await readFile(full));
     hash.update('\0');
   }
   return hash.digest('hex');

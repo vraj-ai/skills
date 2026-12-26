@@ -191,3 +191,15 @@ test('add of a recommended skill whose closure pulls an opt-in dependency keeps 
     await cleanup(repo, installRoot);
   }
 });
+
+test('add explains why a duplicate skill is unavailable', async (t) => {
+  const repo = await makeTmpDir();
+  const installRoot = await makeTmpDir();
+  t.after(() => cleanup(repo, installRoot));
+  await writeSkill(repo, 'first', { name: 'alpha' });
+  await writeSkill(repo, 'second', { name: 'alpha' });
+  const result = await runAdd({ names: ['alpha'], repoRoot: repo, installRoot, targets: [] });
+  assert.equal(result.ok, false);
+  assert.match(result.messages.join('\n'), /duplicate skill name "alpha"/);
+  assert.deepEqual(await fs.readdir(installRoot), []);
+});

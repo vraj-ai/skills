@@ -31,7 +31,7 @@ test('reconcile closes only records whose whole work has merged', { skip: proces
 const args = process.argv.slice(2);
 if (args[0] === 'repo') { console.log('o/r'); process.exit(0); }
 const [, repo, number] = args[1].match(/^repos\\/(.+)\\/pulls\\/(\\d+)$/);
-const pull = repo === 'o/r' && JSON.parse(require('fs').readFileSync(${JSON.stringify(path.join(root, 'pulls.json'))}, 'utf8'))[number];
+const pull = (repo === 'o/r' || repo === 'x/y' && number === '2') && JSON.parse(require('fs').readFileSync(${JSON.stringify(path.join(root, 'pulls.json'))}, 'utf8'))[number];
 if (!pull) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
 if (pull === 'down') { console.error('connection reset'); process.exit(1); }
 if (pull.touch) require('fs').appendFileSync('.git/vskills/ship/raced.md', 'newer note\\n');
@@ -54,6 +54,8 @@ console.log(JSON.stringify(pull));
   await write('partial', 'PR #1, then #2.');
   await write('abandoned', 'https://github.com/o/r/pull/3');
   await write('elsewhere', 'PR #1 and https://github.com/x/y/pull/1');
+  await write('qualified', 'PR #1 and x/y#2');
+  await write('bare', 'PR #1\n| Issue | Branch | PR | Head | Verification | State |\n| 12 | feat | 2 | abc1234 | tests | open |');
   await write('unlinked', 'Nothing opened yet.');
   await write('building', 'PR #1', 'build');
 
@@ -69,6 +71,8 @@ console.log(JSON.stringify(pull));
   assert.match(output, /partial {2}open {2}PR #2 is open/);
   assert.match(output, /abandoned {2}open {2}PR #3 is closed without merging/);
   assert.match(output, /elsewhere {2}open {2}PR x\/y#1 was not found/);
+  assert.match(output, /qualified {2}open {2}PR x\/y#2 is open/);
+  assert.match(output, /bare {2}open {2}PR #2 is open/);
   assert.match(output, /unlinked {2}open {2}no PR recorded/);
   assert.match(await read('building'), /Phase: build/);
 

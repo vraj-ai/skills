@@ -27,10 +27,9 @@ test('verify-skills is project-local and pstack is not a catalogue skill', async
 
 test('ship runs poteto-mode inside and uses interrogate when no reviewer is configured', async () => {
   const ship = await skill('ship');
-  assert.match(ship, /\/poteto-mode/);
-  assert.match(ship, /inside this skill/);
-  assert.match(ship, /\/interrogate/);
-  assert.match(ship, /hand PRs to `\/land` for readiness/);
+  assert.match(ship, /\/poteto-mode[^.]*(?:inside|within) (?:this skill|ship)/i);
+  assert.match(ship, /independent review[^.]*\/interrogate/i);
+  assert.match(ship, /PRs?[^.]*`\/land`[^.]*readiness/i);
 });
 
 test('grill keeps product questions and can hand off to interrogate', async () => {
@@ -39,7 +38,7 @@ test('grill keeps product questions and can hand off to interrogate', async () =
   assert.match(grill, /\/how/);
   assert.match(grill, /\/architect/);
   assert.match(grill, /\/interrogate/);
-  assert.match(grill, /does not apply that verdict/);
+  assert.match(grill, /\/interrogate[^.]*(?:does not|never) apply[^.]*verdict/i);
 });
 
 test('issues names a verify-<app> feature when one exists', async () => {
@@ -52,7 +51,7 @@ test('snapshot maps to ketchup and keeps the resume note', async () => {
   const snapshot = await skill('snapshot');
   assert.match(snapshot, /\/ketchup/);
   assert.match(snapshot, /head SHA/);
-  assert.match(snapshot, /does not replace the record/);
+  assert.match(snapshot, /\/ketchup[^.]*\.\s*[^.]*(?:does not|never) replace[^.]*record/i);
   assert.match(snapshot, /vskills record/);
 });
 
@@ -72,7 +71,7 @@ test('ship and resume-work fall back to the pstack pack path, not a sibling dire
 
 test('route does not list poteto-mode as a destination', async () => {
   const route = await skill('route');
-  assert.match(route, /inside `ship`/);
+  assert.match(route, /\/poteto-mode[^.]*(?:inside|within) `ship`/i);
   const table = route.slice(route.indexOf('| Intent |'), route.indexOf('## The usual sequences'));
   assert.doesNotMatch(table, /poteto-mode|ketchup|interrogate/);
 });

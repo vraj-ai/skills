@@ -179,8 +179,7 @@ Rule 2 above requires every alert to link to a runbook. A runbook's job is to an
 # Runbook: High Error Rate on /api/tasks
 **Means:** DB connection pool likely exhausted, or a bad deploy.
 **First check:** `SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend';`
-  — if count > pool limit, see Step 2. (Swap in the equivalent for your database.)
-**Escalate to:** #db-oncall or engineering on-call rotation.
+**Escalate to:** #db-oncall for connection saturation or engineering on-call for a suspected bad deploy.
 ```
 
 **When to expand beyond three lines:** add steps only when the first check alone isn't enough to decide. A five-step runbook that covers the three most common causes is better than a twenty-step document that covers every edge case and gets skimmed.

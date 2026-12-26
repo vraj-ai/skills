@@ -31,6 +31,7 @@ import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
 
 const PHASES = ['context', 'design', 'issues', 'build', 'review', 'land', 'done', 'blocked'];
 const SIZES = ['small', 'medium', 'feature'];
+const rank = (size) => SIZES.indexOf(size);
 
 function git(args) {
   try {
@@ -61,7 +62,6 @@ function parseRecord(text) {
   if (record.peak && !SIZES.includes(record.peak)) problems.push(`unknown peak "${record.peak}"`);
   // Peak is the high-water mark of Size, so a later edit cannot shed phases the
   // task already needed by relabelling itself smaller.
-  const rank = (value) => (SIZES.includes(value) ? SIZES.indexOf(value) : -1);
   if (rank(record.peak) > rank(record.size)) {
     problems.push(`size ${record.size} is below the recorded peak ${record.peak}`);
   }
@@ -91,6 +91,15 @@ function recordDir() {
   const common = git(['rev-parse', '--git-common-dir']);
   if (!common) throw new VerdictError('not inside a git repository', 2);
   return path.join(path.resolve(common), 'vskills', 'ship');
+}
+
+function recordFiles(dir) {
+  try {
+    return readdirSync(dir).filter((name) => name.endsWith('.md'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
 function recordPath(dir, rawSlug) {
@@ -144,7 +153,6 @@ function requireOption(options, name) {
 
 function readRecord(dir, slug) {
   const { file } = recordPath(dir, slug);
-  if (!file) throw new VerdictError('a record name is required for this command', 2);
   try {
     return { file, text: readFileSync(file, 'utf8') };
   } catch {
@@ -177,7 +185,6 @@ function attestCommand(argv) {
   }
   // Size may rise as work turns out larger, and Peak keeps the high-water
   // mark. The checker rejects a Size below that mark.
-  const rank = (value) => (SIZES.includes(value) ? SIZES.indexOf(value) : -1);
   const recordedPeak = previous.peak;
   const peak = rank(previous.size) >= rank(recordedPeak) ? previous.size : recordedPeak;
 
@@ -187,7 +194,7 @@ function attestCommand(argv) {
   if (index === -1) throw new VerdictError('the record has no Updated line to attest', 1);
   lines[index] = `- Updated: ${updated}`;
   const peakIndex = lines.findIndex((line) => /^- Peak:/.test(line));
-  if (!recordedPeak && peak) {
+  if (peakIndex === -1 && peak) {
     lines.splice(index, 0, `- Peak: ${peak}`);
   } else if (peakIndex !== -1 && peak !== recordedPeak) {
     lines[peakIndex] = `- Peak: ${peak}`;
@@ -202,11 +209,16 @@ function attestCommand(argv) {
 }
 
 function checkCommand(argv) {
-  const rawSlug = argv.find((arg) => !arg.startsWith('--'));
-  const requireIndex = argv.indexOf('--require');
-  const requirement = requireIndex === -1 ? null : argv[requireIndex + 1];
-  if (requireIndex !== -1 && requirement !== 'head') {
+  const args = [...argv];
+  const requireIndex = args.indexOf('--require');
+  const strict = requireIndex !== -1;
+  if (strict && args[requireIndex + 1] !== 'head') {
     throw new VerdictError('--require supports only "head"', 2);
+  }
+  if (strict) args.splice(requireIndex, 2);
+  const [rawSlug] = args;
+  if (args.length > 1 || rawSlug?.startsWith('--')) {
+    throw new VerdictError('usage: check <slug> [--require head]', 2);
   }
   const dir = recordDir();
   const { slug } = recordPath(dir, rawSlug);
@@ -217,12 +229,16 @@ function checkCommand(argv) {
   console.log(`${slug}  phase=${record.phase}  size=${record.size}  head: ${state}`);
   const observation = readObservation(dir, slug);
   if (observation) {
-    const fresh = observation.head === record.head ? 'recorded' : 'newer than the record';
+    const elapsed = Date.parse(observation.capturedAt) - Date.parse(record.time);
+    let fresh = 'different head';
+    if (record.head && String(observation.head).startsWith(record.head)) fresh = 'recorded';
+    else if (elapsed > 0) fresh = 'newer than the record';
+    else if (elapsed < 0) fresh = 'older than the record';
     console.log(`  observed: ${observation.capturedAt} at ${String(observation.head).slice(0, 12)} (${fresh}), dirty=${(observation.dirty?.changed?.length ?? 0) + (observation.dirty?.untracked?.length ?? 0)}, pushed=${observation.pushed}`);
   }
   for (const problem of problems) console.log(`  problem: ${problem}`);
   if (problems.length) return 1;
-  if (requirement === 'head' && (state !== 'current' || git(['branch', '--show-current']) !== record.branch)) {
+  if (strict && (state !== 'current' || git(['branch', '--show-current']) !== record.branch)) {
     console.log(`  unmet: this step needs a record attested on the checked-out branch ${record.branch} at its current head (${state})`);
     return 3;
   }
@@ -260,7 +276,8 @@ function position() {
     worktree,
     dirty: { changed, untracked },
     upstream,
-    pushed: upstream ? upstream.ahead === 0 : false,
+    // A push need not configure an upstream, and another remote may contain HEAD.
+    pushed: Boolean(head && git(['for-each-ref', '--count=1', '--contains', head, '--format=%(refname)', 'refs/remotes/'])),
   };
 }
 
@@ -289,14 +306,11 @@ function readObservation(dir, slug) {
 function observeCommand(argv) {
   const rawSlug = argv.find((arg) => !arg.startsWith('--'));
   const dir = recordDir();
-  let slug = rawSlug?.replace(/\.md$/, '');
-  if (slug !== undefined && (!slug || slug === '..' || path.basename(slug) !== slug)) {
-    throw new VerdictError(`slug "${rawSlug}" must be a record name, not a path`, 2);
-  }
+  let { slug, file } = recordPath(dir, rawSlug);
+  if (file) readFileSync(file, 'utf8');
   const here = position();
   if (!slug) {
-    const open = readdirSync(dir).filter((name) => name.endsWith('.md'));
-    const matches = open.filter((name) => {
+    const matches = recordFiles(dir).filter((name) => {
       const text = readFileSync(path.join(dir, name), 'utf8');
       const record = parseRecord(text).record;
       return record.phase !== 'done' && record.branch === here.branch && samePath(record.worktree, here.worktree);
@@ -379,7 +393,7 @@ const SECRET_PATTERNS = [
   { name: 'provider API key', pattern: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
   { name: 'AWS access key', pattern: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'Slack token', pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
-  { name: 'assigned secret', pattern: /^\s*(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*\S+/im },
+  { name: 'assigned secret', pattern: /^\s*(?:[-*+][ \t]+)?(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*\S+/im },
 ];
 
 function scanForSecrets(text) {
@@ -400,7 +414,7 @@ function handoffDocument(slug, text, here) {
     `- Branch: ${here.branch}`,
     `- Head: ${here.head}`,
     `- Upstream: ${here.upstream ? `${here.upstream.ref} (ahead ${here.upstream.ahead}, behind ${here.upstream.behind})` : 'none'}`,
-    `- Pushed: ${here.pushed ? 'yes, the head is on the upstream branch' : 'no, the head is not on any upstream branch'}`,
+    `- Pushed: ${here.pushed ? 'yes, a remote-tracking branch contains the head' : 'no, the head is absent from local remote-tracking branches'}`,
     `- Dirty: ${here.dirty.changed.length} changed, ${here.dirty.untracked.length} untracked`,
   ];
   for (const file of here.dirty.changed) lines.push(`  - changed: ${file}`);
@@ -491,12 +505,7 @@ function reconcileCommand(argv) {
   }
   const dir = recordDir();
   const { slug } = recordPath(dir, names[0]);
-  let slugs;
-  try {
-    slugs = slug ? [slug] : readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
-  } catch {
-    slugs = [];
-  }
+  const slugs = slug ? [slug] : recordFiles(dir).map((name) => name.slice(0, -3));
   const landing = [];
   for (const name of slugs) {
     const { file, text } = readRecord(dir, name);
@@ -542,12 +551,7 @@ function reconcileCommand(argv) {
 function listingCommand(rawSlug) {
   const dir = recordDir();
   const { slug } = recordPath(dir, rawSlug);
-  let files;
-  try {
-    files = slug ? [`${slug}.md`] : readdirSync(dir).filter((f) => f.endsWith('.md'));
-  } catch {
-    files = [];
-  }
+  const files = slug ? [`${slug}.md`] : recordFiles(dir);
 
   let bad = false;
   let shown = 0;
@@ -622,10 +626,6 @@ try {
   process.exit(main(process.argv.slice(2)));
 } catch (error) {
   if (error instanceof VerdictError) {
-    console.error(error.message);
-    process.exit(error.exitCode);
-  }
-  if (error instanceof Error && error.exitCode) {
     console.error(error.message);
     process.exit(error.exitCode);
   }

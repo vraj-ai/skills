@@ -286,10 +286,9 @@ See [VENDORED.md](VENDORED.md) for provenance.
 
 ### Evals
 
-Skill quality is tested, not asserted. [`evals/`](evals/README.md) runs three
-tiers: structural validation and prompt-to-skill routing in CI, plus
-on-demand behavioral evals that check whether an agent following the skill
-actually does what it promises.
+`npm test` runs structural validation and prompt-to-skill routing checks.
+The [behavioral evals](evals/README.md) run on demand to check whether
+an agent following the skill does what it promises.
 
 ```bash
 node scripts/validate-skills.mjs   # tier 1: frontmatter and cross-references
@@ -457,15 +456,10 @@ test/             vskills test suite (node --test)
 evals/            structural, routing, and behavioral skill evals
 assets/           README images
 
-delivery/         ship, land
-standalone/       route, grill, issues, investigate, debug, snapshot,
-                  resume-work, push-handoff, setup-obsidian, setup-vskills,
-                  pr-review, ponytail, test-tps, game-dev-workflow
-pipeline/         audit, delivery-constraints, implementation-tdd,
-                  subagent-delegation, ai-subscription-unit-economics
-principles/       principle-real-artifact, principle-evidence-over-report,
-                  principle-bounded-repair, principle-named-constraints,
-                  principle-independent-verdict
+delivery/         implementation, PR readiness, and durable work records
+standalone/       independently invoked skills and setup tools
+pipeline/         constraints, testing, delegation, and audits
+principles/       reusable rules shared across skills
 third-party/      pinned Matt Pocock, Addy Osmani, frontend-design packs
 .cursor/skills/   project-local verify-skills (not installed by vskills)
 ```

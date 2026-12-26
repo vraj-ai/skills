@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-- Catalogue skills declare `name`, `description`, and semver `version`, and `name` matches the directory.
+- Catalogue skills declare `name` and `description`, and `name` matches the directory. A semver `version` is required unless a vendored skill declares `source`.
 - This project-local skill declares `name` and `description`, and `name` matches `verify-skills`.
 
 ## How to get to it (user POV)

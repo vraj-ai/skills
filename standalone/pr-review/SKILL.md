@@ -1,12 +1,12 @@
 ---
 name: pr-review
 version: 1.0.0
-description: GitHub Actions PR review bot with Greptile parity — confidence 0-5, risk gates, checks annotations, and fix loop. Install via setup-vskills.
+description: Install or configure the GitHub Actions review bot, confidence and risk checks, annotations and collaborator fix loop.
 ---
 
 # PR Review
 
-Polished GitHub-Actions review bot. Copy the templates into any repo with `setup-vskills` or `node standalone/pr-review/scripts/copy.mjs`.
+Run `node standalone/pr-review/scripts/copy.mjs ./target-repo` from the checkout, or `node ~/.agents/skills/pr-review/scripts/copy.mjs ./target-repo` after installing the skill. The copier preserves existing review settings.
 
 ## What it installs
 
@@ -23,16 +23,20 @@ Polished GitHub-Actions review bot. Copy the templates into any repo with `setup
 
 ## BYOK model
 
-OpenRouter via `OPENROUTER_API_KEY` and `vars.REVIEW_MODEL` / `vars.REVIEW_API_BASE`. Without a key the workflow still posts a limited deterministic review (conflict detection and credential-pattern scan on added lines). It does not run PR-controlled `npm` scripts.
+Both jobs read the trusted base configuration. The template sets `model.provider` to `none`, which disables requests even with keys present. A disabled or missing key leaves review in deterministic mode and prevents automated fixes.
 
-## CONTEXT-aware
+For model calls, set `auth` to `apikey`, choose a model ID and store the matching repository secret. Use `openrouter` with `OPENROUTER_API_KEY`, or `openai` with `OPENAI_API_KEY`. A compatible service uses `compat`, `OPENAI_API_KEY` and an explicit HTTPS `baseUrl`. Set `secretName` to the matching name. Repository variables `REVIEW_MODEL` and `REVIEW_API_BASE` override the model and endpoint. Only use endpoints you trust to receive the configured key.
 
-If the consumer repo has `CONTEXT/glossary.md` or `architecture.md`, the review job injects them (8k token cap) before chunking hunks (80 lines) and running ripgrep context.
+The current workflows support section visibility through `enabled`. Older presentation options (collapse, fix buttons and context budgets) had no effect and are omitted from new configs. Remove nonempty filters and custom approval instructions before upgrading. The workflows reject them because they cannot enforce them.
+
+## Context
+
+The workflow passes a bounded excerpt of repository context, changed symbols and the diff. It does not run PR-controlled npm scripts.
 
 ## Verification
 
 ```
-node --test 'test/pr-review-*.test.js'
+node --test test/pr-review-*.test.js
 ```
 
 Templates carry `<!-- vskills-pr-review -->` for idempotent upserts.

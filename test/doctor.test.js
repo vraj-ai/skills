@@ -33,6 +33,9 @@ test('doctor is read-only on an empty home and verifies a repeat install', async
   const first = cli('doctor');
   assert.equal(first.status, 0, first.output);
   assert.match(first.output, /1 target, (\d+)\/\1 links, 0 issues/);
+  const offline = cli('doctor', '--offline');
+  assert.equal(offline.status, 0);
+  assert.match(offline.output, /not compared with main \(offline\)/);
   assert.equal(cli('update').status, 0);
   assert.deepEqual(cli('doctor'), first);
 });

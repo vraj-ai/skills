@@ -3,7 +3,12 @@ import { link, mkdir, open, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
-const projectRoot = path.resolve(args.find(arg => arg !== '--profiles') || process.cwd());
+const roots = args.filter(arg => arg !== '--profiles');
+if (roots.length > 1 || roots[0]?.startsWith('-') || args.length - roots.length > 1) {
+  console.error('usage: init-context.mjs [--profiles] [project-directory]');
+  process.exit(1);
+}
+const projectRoot = path.resolve(roots[0] ?? process.cwd());
 const profileRule = args.includes('--profiles') ? `
 On each new request, use the task profiles in ship-record's
 \`references/profiles.md\`. Classify once and honor the user's choice before
@@ -51,10 +56,6 @@ const architectureTemplate = `# Architecture Context
 - In-flight work resumes from the ship record and the tracker, not from here.
 `;
 
-function isMissing(error) {
-  return error?.code === 'ENOENT';
-}
-
 async function createIfMissing(filePath, content) {
   await mkdir(path.dirname(filePath), { recursive: true });
   const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.tmp`);
@@ -70,7 +71,6 @@ async function createIfMissing(filePath, content) {
     await link(tempPath, filePath);
     return 'created';
   } catch (error) {
-    if (!isMissing(error) && error.code !== 'EEXIST') throw error;
     if (error.code === 'EEXIST') return 'preserved';
     throw error;
   } finally {

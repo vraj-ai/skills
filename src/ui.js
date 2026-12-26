@@ -1,9 +1,5 @@
-// Minimal, dependency-free terminal styling. Colors auto-disable when stdout
-// isn't a TTY (piped, redirected, or under test) or when NO_COLOR is set —
-// standard CLI convention, and it keeps piped/test output plain.
-const colorEnabled = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
-
-function wrap(code) {
+function wrap(code, stream = process.stdout) {
+  const colorEnabled = stream.isTTY && !process.env.NO_COLOR;
   return (s) => (colorEnabled ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 }
 
@@ -23,6 +19,8 @@ const STATUS_STYLE = {
   adopted: { symbol: '✓', paint: color.green },
   updated: { symbol: '↑', paint: color.cyan },
   drifted: { symbol: '~', paint: color.yellow },
+  retired: { symbol: '−', paint: color.gray },
+  'retired-skipped-drift': { symbol: '~', paint: color.yellow },
   skipped: { symbol: '−', paint: color.yellow },
   missing: { symbol: '!', paint: color.red },
   'not-installed': { symbol: '○', paint: color.gray },
@@ -33,7 +31,7 @@ function styleFor(status) {
 }
 
 export function banner(title) {
-  const rule = color.dim('─'.repeat(Math.max(10, Math.min(60, title.length))));
+  const rule = color.dim('─'.repeat(title.length));
   return `\n${color.bold(color.cyan(title))}\n${rule}`;
 }
 
@@ -60,6 +58,8 @@ export function summarize(items) {
     .join(color.dim(' · '));
 }
 
+const warningColor = wrap(33, process.stderr);
+
 export function warningLine(message) {
-  return color.yellow(`  ! ${message}`);
+  return warningColor(`  ! ${message}`);
 }

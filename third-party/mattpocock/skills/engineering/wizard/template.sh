@@ -140,8 +140,14 @@ ask_secret() {
 write_env() {
   local key="$1" value="$2" tmp sq="'\\''"
   [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
-  tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
+  tmp=$(mktemp) || return
+  local rc=0
+  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || rc=$?
+  # Status 1 means there were no other keys to keep.
+  if (( rc > 1 )); then
+    rm -f "$tmp"
+    return "$rc"
+  fi
   printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"

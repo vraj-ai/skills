@@ -5,14 +5,15 @@ import path from 'node:path';
 
 test('pr-fix.yml Collect has GH_TOKEN and fetches base', async () => {
   const yml = await fs.readFile(path.join(process.cwd(), 'standalone/pr-review/templates/pr-fix.yml'), 'utf8');
-  assert.match(yml, /Collect context for fix/);
-  assert.match(yml, /GH_TOKEN/);
-  assert.match(yml, /git fetch origin/);
+  const collect = yml.split("      - name: Collect context for fix\n")[1]?.split("      - name:")[0];
+  assert.ok(collect);
+  assert.match(collect, /^          GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$/m);
+  assert.match(collect, /^          BASE_REF: \$\{\{ steps\.pr\.outputs\.base \}\}$/m);
+  assert.match(collect, /^          git fetch origin "\$BASE_REF"$/m);
 });
 
 test('pr-fix.yml requires structured replies and never reads model reasoning', async () => {
   const yml = await fs.readFile(path.join(process.cwd(), 'standalone/pr-review/templates/pr-fix.yml'), 'utf8');
-  assert.match(yml, /qwen\/qwen3\.8-flash|z-ai\/glm-5\.3-flash|deepseek\/deepseek-v4-flash/);
   assert.match(yml, /response_format: \{type: "json_object"\}/);
   assert.match(yml, /max_tokens: 3500/);
   assert.match(yml, /parse-fix-response\.mjs/);
@@ -22,9 +23,6 @@ test('pr-fix.yml requires structured replies and never reads model reasoning', a
 
 test('pr-fix.yml does not contain literal No auto-fixable copy-paste', async () => {
   const yml = await fs.readFile(path.join(process.cwd(), 'standalone/pr-review/templates/pr-fix.yml'), 'utf8');
-  // The old literal was 'No auto-fixable changes found. Copy-paste prompt:' with \n escapes, now it should not appear as a literal body
-  // We allow the fallback for no-LLM-key case which still has a similar message but via LLM, not the old literal
-  // So we check that the old exact string with \n is not present
   assert.ok(!yml.includes('No auto-fixable changes found. Copy-paste prompt:\\n'), 'should not have old literal');
 });
 

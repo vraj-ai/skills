@@ -15,13 +15,14 @@ guessing. It must cover, briefly:
   (`bin/vskills.js`, `src/`).
 - The skill layout: root skill folders and nested category folders,
   each skill a directory with a `SKILL.md` whose frontmatter has `name`,
-  `version`, `description`, and optional `dependencies`.
+  `description`, and optional `dependencies`. A semver `version` is required
+  unless the skill declares a vendored `source`.
 - The install model: skills are copied into an install root, agent targets
   get symlinks, and `.vskills-manifest.json` records `sourcePath`,
   `contentHash`, `installedAt` per skill.
-- Drift rules: a copy whose hash doesn't match the manifest is "drifted" and
-  never overwritten without `--force`; forced overwrites of unmanaged content
-  are backed up first.
+- Drift rules: `update` skips copies whose hashes differ from the manifest
+  unless given `--force`. Noninteractive `init` can replace conflicting
+  copies. Both commands back up overwritten local edits in `.vskills-backup/`.
 - How to run tests and where they live (`test/*.test.js`, node:test, no
   external dependencies).
 
@@ -38,7 +39,7 @@ Recreate `docs/` with:
 - `docs/spec-vskills-cli.md` — command-by-command behavior of `init`, `add`,
   `list`, `update`, taken from `src/commands/`.
 - `docs/adr/` — one short ADR per structural decision you can actually
-  observe (e.g. npm registry distribution as `vskills`, CLI architecture). Number them
+  observe (e.g. npm registry distribution as `@vskills/cli`, CLI architecture). Number them
   `0001-...`, `0002-...`.
 
 ## 3 — Verify nothing leaks
