@@ -11,7 +11,7 @@
 //   node ship-record.mjs verdict compare --pr N --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>
 //   node ship-record.mjs checkpoint <slug>
 //   node ship-record.mjs attest <slug>
-//   node ship-record.mjs check <slug> [--require head]
+//   node ship-record.mjs check <slug> [--require head] [--summary | --json]
 //   node ship-record.mjs observe [slug]   # hook-safe mechanical position
 //   node ship-record.mjs handoff export <slug> [--out <path>]
 //   node ship-record.mjs handoff import <slug> --from <path>
@@ -28,10 +28,14 @@ import path from 'node:path';
 import { VerdictError, formatReviewer, judge, parseReviewer, patchId } from './lib/verdict.mjs';
 import { createLookup, reconcile } from './lib/reconcile.mjs';
 import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
+import { captureInputs, compare, describe, pathsOf, positionOf, recordId, sourceEvidence, summary, validCapture } from './lib/recovery.mjs';
 
 const PHASES = ['context', 'design', 'issues', 'build', 'review', 'land', 'done', 'blocked'];
 const SIZES = ['small', 'medium', 'feature'];
 const rank = (size) => SIZES.indexOf(size);
+
+// Inspect only the local object database, including in partial clones.
+process.env.GIT_NO_LAZY_FETCH = '1';
 
 function git(args) {
   try {
@@ -47,6 +51,7 @@ function field(text, name) {
 
 function parseRecord(text) {
   const record = {
+    task: text.match(/^# (.+)$/m)?.[1]?.trim() ?? null,
     phase: field(text, 'Phase'),
     size: field(text, 'Size'),
     peak: field(text, 'Peak'),
@@ -217,9 +222,11 @@ function checkCommand(argv) {
     throw new VerdictError('--require supports only "head"', 2);
   }
   if (strict) args.splice(requireIndex, 2);
+  const format = args.findIndex(arg => arg === '--summary' || arg === '--json');
+  const [output] = format < 0 ? [] : args.splice(format, 1);
   const [rawSlug] = args;
   if (args.length > 1 || rawSlug?.startsWith('--')) {
-    throw new VerdictError('usage: check <slug> [--require head]', 2);
+    throw new VerdictError('usage: check <slug> [--require head] [--summary | --json]', 2);
   }
   const dir = recordDir();
   const { slug } = recordPath(dir, rawSlug);
@@ -227,12 +234,19 @@ function checkCommand(argv) {
   const { text } = readRecord(dir, slug);
   const { record, problems } = parseRecord(text);
   const state = headState(record);
-  console.log(`${slug}  phase=${record.phase}  size=${record.size}  head: ${state}`);
   const observation = readObservation(dir, slug);
+  if (output) {
+    const view = recoveryView(dir, slug, text, record, problems, observation, state);
+    console.log(output === '--json' ? JSON.stringify(view) : summary(view));
+    return problems.length ? 1 : strict && !view.headMatches ? 3 : 0;
+  }
+  console.log(`${slug}  phase=${record.phase}  size=${record.size}  head: ${state}`);
   if (observation) {
     const elapsed = Date.parse(observation.capturedAt) - Date.parse(record.time);
     let fresh = 'different head';
-    if (record.head && String(observation.head).startsWith(record.head)) fresh = 'recorded';
+    if (record.head && String(observation.head).startsWith(record.head)) {
+      fresh = observation.recordId === recordId(text) ? 'recorded' : 'unverified record association';
+    }
     else if (elapsed > 0) fresh = 'newer than the record';
     else if (elapsed < 0) fresh = 'older than the record';
     console.log(`  observed: ${observation.capturedAt} at ${String(observation.head).slice(0, 12)} (${fresh}), dirty=${(observation.dirty?.changed?.length ?? 0) + (observation.dirty?.untracked?.length ?? 0)}, pushed=${observation.pushed}`);
@@ -249,17 +263,13 @@ function checkCommand(argv) {
 // Mechanical position, captured beside the record. A hook may run this at any
 // time, including during a session that never reaches a phase boundary, so it
 // writes its own file and never the model-authored record.
-function position() {
+function position(expected) {
   const branch = git(['branch', '--show-current']);
   const head = git(['rev-parse', '--verify', 'HEAD^{commit}']);
   const worktree = git(['rev-parse', '--show-toplevel']);
-  // Preserve the leading space on an unstaged change and literal path characters.
-  const status = execFileSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const changed = [];
-  const untracked = [];
-  for (const entry of status.split('\0')) {
-    if (entry) (entry.startsWith('?? ') ? untracked : changed).push(entry.slice(3));
+  const inputs = captureInputs(worktree, expected);
+  if (head !== git(['rev-parse', '--verify', 'HEAD^{commit}']) || branch !== git(['branch', '--show-current'])) {
+    inputs.incomplete = true;
   }
   const upstreamRef = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   let upstream = null;
@@ -270,12 +280,12 @@ function position() {
     upstream = { ref: upstreamRef, head: remoteHead, ahead, behind };
   }
   return {
-    version: 1,
+    version: 2,
     capturedAt: new Date().toISOString(),
     branch,
     head,
     worktree,
-    dirty: { changed, untracked },
+    ...inputs,
     upstream,
     // A push need not configure an upstream, and another remote may contain HEAD.
     pushed: Boolean(head && git(['for-each-ref', '--count=1', '--contains', head, '--format=%(refname)', 'refs/remotes/'])),
@@ -301,25 +311,94 @@ function readObservation(dir, slug) {
   }
 }
 
+function evidence(dir, slug, text, record, observation) {
+  const unknown = [];
+  let source = null;
+  try {
+    const saved = JSON.parse(readFileSync(path.join(dir, `${slug}.source.json`), 'utf8'));
+    if (saved.version !== 1 || !saved.attested || !validCapture(saved.captured)) throw Error();
+    if (saved.taskId === recordId(record.task ?? '')) source = saved;
+    else unknown.push('source belongs to a different task');
+  } catch (error) {
+    if (error.code !== 'ENOENT') unknown.push('unreadable source evidence');
+  }
+  const bound = observation?.slug === slug && observation.recordId === recordId(text) && validCapture(observation);
+  if (observation && !bound) unknown.push('local observation belongs to a different or unverified record');
+  const saved = bound && observation.checkpoint;
+  const checkpoint = saved && saved.slug === slug && saved.recordId === observation.recordId &&
+    validCapture(saved) ? saved : null;
+  if (saved && !checkpoint) unknown.push('unverified checkpoint');
+  return { unknown, source, bound, checkpoint };
+}
+
+function recoveryView(dir, slug, text, record, problems, observation, state) {
+  const { unknown, source, bound, checkpoint } = evidence(dir, slug, text, record, observation);
+  if (!source && !bound) unknown.push('no linked observation');
+  const current = position([...pathsOf(source?.captured), ...pathsOf(checkpoint), ...pathsOf(bound && observation)]);
+  const headMatches = state === 'current' && current.branch === record.branch;
+  if (current.incomplete) unknown.push('current capture incomplete or excluded inputs');
+  if (bound && (record.branch !== observation.branch || !observation.head?.startsWith(record.head))) {
+    unknown.push('local observation differs from attestation');
+  }
+  if (source && (source.attested.branch !== source.captured.branch ||
+      !source.captured.head?.startsWith(source.attested.head))) unknown.push('source capture differs from attestation');
+  if (source && (!source.captured.head || !git(['rev-parse', '--verify', '--quiet', `${source.captured.head}^{commit}`]))) {
+    unknown.push('source commit unavailable in this repository');
+  }
+  const safe = !scanForSecrets(text).length;
+  const notes = {};
+  if (safe) {
+    for (const name of ['Owner', 'Artifact', 'Attempts', 'Proof', 'Limits']) {
+      const detail = field(text, name);
+      if (detail) notes[name] = detail.length > 180 ? detail.slice(0, 179) + '…' : detail;
+    }
+  }
+  return {
+    version: 1, slug, phase: record.phase, size: record.size, problems, unknown, headMatches,
+    task: safe ? record.task : null,
+    notes, next: safe ? record.next : '[redacted]',
+    recorded: positionOf(record), current: describe(current),
+    source: source && {
+      slug: source.slug, attested: source.attested, captured: describe(source.captured),
+      comparison: compare(source.captured, current),
+    },
+    checkpoint: checkpoint && { captured: describe(checkpoint), comparison: compare(checkpoint, current) },
+    local: bound ? { captured: describe(observation), comparison: compare(observation, current) } : null,
+    proof: 'Historical only. Require a fresh verification receipt before readiness. No authority transfers.',
+  };
+}
+
 // Without a slug, take the single open record that names this branch and
 // worktree. No match, or an ambiguous one, is a silent no-op: a hook must never
 // fail the host or guess between two live records.
-function observeCommand(argv) {
+function observeCommand(argv, explicit = false) {
   const rawSlug = argv.find((arg) => !arg.startsWith('--'));
   const dir = recordDir();
-  let { slug, file } = recordPath(dir, rawSlug);
-  if (file) readFileSync(file, 'utf8');
-  const here = position();
+  let { slug } = recordPath(dir, rawSlug);
   if (!slug) {
+    const branch = git(['branch', '--show-current']);
+    const worktree = git(['rev-parse', '--show-toplevel']);
     const matches = recordFiles(dir).filter((name) => {
       const text = readFileSync(path.join(dir, name), 'utf8');
       const record = parseRecord(text).record;
-      return record.phase !== 'done' && record.branch === here.branch && samePath(record.worktree, here.worktree);
+      return record.phase !== 'done' && record.branch === branch && samePath(record.worktree, worktree);
     });
     if (matches.length !== 1) return 0;
     slug = matches[0].replace(/\.md$/, '');
   }
-  writeAtomic(observedPath(dir, slug), `${JSON.stringify({ slug, ...here }, null, 2)}\n`);
+  const { text } = readRecord(dir, slug);
+  const here = position();
+  const capture = { slug, recordId: recordId(text), ...here };
+  // A stop hook must not silently certify edits made after the last checkpoint.
+  if (explicit) capture.explicit = true;
+  else {
+    const prior = readObservation(dir, slug);
+    const saved = prior?.explicit ? prior : prior?.checkpoint;
+    if (saved?.slug === slug && saved.recordId === capture.recordId && validCapture(saved)) {
+      capture.checkpoint = saved;
+    }
+  }
+  writeAtomic(observedPath(dir, slug), `${JSON.stringify(capture, null, 2)}\n`);
   console.log(`${slug}  observed  branch=${here.branch}  head=${here.head.slice(0, 12)}  dirty=${here.dirty.changed.length + here.dirty.untracked.length}  pushed=${here.pushed}`);
   return 0;
 }
@@ -406,6 +485,7 @@ function scanForSecrets(text) {
 // it instead of being guessed at the far end.
 function handoffDocument(slug, text, here) {
   const record = text.replace(/\s*$/, '');
+  const { worktree, ...capture } = here;
   const lines = [
     `<!-- vskills-handoff slug="${slug}" version="1" -->`,
     `# Handoff: ${slug}`,
@@ -423,6 +503,13 @@ function handoffDocument(slug, text, here) {
   lines.push(
     '',
     'Dirty file contents are not included. Recover them from the machine, or recommit them.',
+    ...(here.incomplete ? ['Some inputs were excluded or unreadable.'] : []),
+    '',
+    '## Observation',
+    '',
+    '```json',
+    JSON.stringify(capture),
+    '```',
     '',
     '## Record',
     '',
@@ -447,7 +534,17 @@ function handoffCommand(argv) {
 
   if (action === 'export') {
     const { text } = readRecord(dir, slug);
+    const observation = readObservation(dir, slug);
+    const { source, bound, unknown, checkpoint } = evidence(dir, slug, text, parseRecord(text).record, observation);
     const here = position();
+    // A clean intermediate receiver cannot certify that the original edits
+    // arrived. Carry the warning forward without disclosing earlier paths.
+    const previous = [source?.captured, checkpoint, bound && observation].filter(Boolean);
+    if (unknown.length || previous.some(saved => Object.entries(compare(saved, here))
+      .some(([kind, paths]) => kind !== 'newDirty' && paths.length))) {
+      here.priorUnresolved = true;
+      here.incomplete = true;
+    }
     const document = handoffDocument(slug, text, here);
     const secrets = scanForSecrets(document);
     if (secrets.length > 0) {
@@ -475,34 +572,58 @@ function handoffCommand(argv) {
     const match = bundle.match(/^```markdown\r?\n([\s\S]*)\r?\n```\s*$/m);
     if (!match) throw new VerdictError('the handoff has no fenced record block', 1);
     const imported = match[1];
-    const secrets = scanForSecrets(imported);
+    const secrets = scanForSecrets(bundle);
     if (secrets.length) {
       throw new VerdictError(`refusing to import: the record looks like it contains ${secrets.join(', ')}`, 4);
     }
-    const { problems } = parseRecord(imported);
+    const { problems, record } = parseRecord(imported);
     if (problems.length > 0) {
       throw new VerdictError(`the handoff record is invalid: ${problems.join('; ')}`, 1);
     }
-    let text;
-    try {
-      text = readFileSync(file, 'utf8');
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-    if (imported.trim() === text?.trim()) {
+    const source = sourceEvidence(bundle.slice(0, match.index), record);
+    source.taskId = recordId(record.task ?? '');
+    const sourceFile = path.join(dir, `${slug}.source.json`);
+    const sourceText = JSON.stringify(source, null, 2) + '\n';
+    const text = readOptional(file);
+    const prior = readOptional(sourceFile);
+    const sameRecord = imported.trim() === text?.trim();
+    if (sameRecord && prior === sourceText) {
       console.log(`${slug}  handoff=unchanged`);
       return 0;
     }
+    if (text !== undefined && !sameRecord) {
+      const local = parseRecord(text);
+      if (local.problems.length || Date.parse(local.record.time) > Date.parse(record.time)) {
+        throw new VerdictError('preserving newer or invalid local record; compare before importing', 3);
+      }
+    }
+    if (prior && prior !== sourceText) {
+      const previous = JSON.parse(prior);
+      if (previous.captured.capturedAt && !(Date.parse(source.captured.capturedAt) > Date.parse(previous.captured.capturedAt))) {
+        throw new VerdictError('preserving existing source evidence; compare before importing', 3);
+      }
+    }
     mkdirSync(dir, { recursive: true });
-    const backup = text === undefined ? null : `${file}.bak-${Date.now()}`;
+    const suffix = `.bak-${Date.now()}`;
+    const backup = text === undefined || sameRecord ? null : file + suffix;
     if (backup) writeAtomic(backup, text);
-    writeAtomic(file, `${imported.replace(/\s*$/, '')}\n`);
+    if (prior && prior !== sourceText) writeAtomic(sourceFile + suffix, prior);
+    if (prior !== sourceText) writeAtomic(sourceFile, sourceText);
+    if (!sameRecord) writeAtomic(file, `${imported.replace(/\s*$/, '')}\n`);
     console.log(`${slug}  handoff=imported  previous=${backup ?? 'none'}`);
     console.log('  next: compare the imported branch, head and dirty paths with this checkout before attesting');
     return 0;
   }
 
   throw new VerdictError(`unknown handoff action "${action}" (expected export or import)`, 2);
+}
+
+function readOptional(file) {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
 // Asks the forge which land-phase records are finished, and closes those only.
@@ -602,7 +723,7 @@ function main(argv) {
       throw new VerdictError('usage: checkpoint <slug>', 2);
     }
     attestCommand([slug]);
-    observeCommand([slug]);
+    observeCommand([slug], true);
     return checkCommand([slug, '--require', 'head']);
   }
   if (argv[0] === 'observe') {
@@ -621,7 +742,7 @@ function main(argv) {
     return checkCommand(argv.slice(1));
   }
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head]');
+    console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head] [--summary | --json]');
     console.log('reconcile [slug] [--dry-run]');
     console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
     console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
@@ -632,7 +753,7 @@ function main(argv) {
 }
 
 try {
-  process.exit(main(process.argv.slice(2)));
+  process.exitCode = main(process.argv.slice(2));
 } catch (error) {
   if (error instanceof VerdictError) {
     console.error(error.message);

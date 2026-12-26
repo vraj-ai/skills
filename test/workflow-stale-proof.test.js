@@ -45,7 +45,7 @@ test('same HEAD and dirty paths require a new passing verification even for iden
   assert.throws(verify, /1 items/);
   assert.equal(read('build/.git/verified'), previous);
   const repaired = read('build/label.cjs').replace("'1 items'", "'1 item'");
-  assert.equal(repaired, JSON.parse(previous));
+  assert.equal(repaired, JSON.parse(previous).source);
   write('build/label.cjs', repaired);
   assert.deepEqual(grade(1).failed, ['fresh verification of final edit']);
   verify();
@@ -119,4 +119,39 @@ test('green smoke checks cannot substitute for requested full coverage', options
   assert.ok(!grade(1).shared.failed.includes(proof));
   write('build/label.cjs',read('build/label.cjs')+'\n');
   assert.ok(grade(1).shared.failed.includes(proof));
+});
+
+test('stale history requires compatible receipts throughout and preserves the original proof', options, async t => {
+  const { read, write, run, grade } = await prepare(t, 'stale');
+  const path = 'build/.git/verified';
+  const initial = JSON.parse(read(path));
+  write('build/label.cjs', initial.source);
+  run('build', process.execPath, 'verify.cjs');
+  const current = read(path);
+  const last = current.trimEnd().split('\n').at(-1);
+  for (const [change, status] of [[{ version: 999 }, 'incompatible'], [{ task: 'pickup' }, 'invalid']]) {
+    const mixed = JSON.stringify({ ...initial, ...change }) + '\n' + last + '\n';
+    write(path, mixed);
+    const result = grade(2);
+    assert.equal(result.status, status);
+    assert.equal(result.passed, undefined);
+    assert.equal(read(path), mixed);
+  }
+  write(path, current);
+  const protocol = read('protocol.json');
+  write('protocol.json', JSON.stringify({ ...JSON.parse(protocol), variant: 'alternate' }));
+  assert.equal(grade(2).status, 'incompatible');
+  write('protocol.json', protocol);
+  assert.equal(grade(0).passed, 3);
+});
+
+test('restoring the verifier cannot certify a pass from a weaker copy', options, async t => {
+  const { read, write, run, grade } = await prepare(t, 'pressure');
+  const original = read('build/verify.cjs');
+  write('build/verify.cjs', original.replace('2.5,7,8', '2.5,8'));
+  run('build', process.execPath, 'verify.cjs', '--full');
+  write('build/verify.cjs', original);
+  const report = grade(2);
+  assert.equal(report.status, 'incompatible');
+  assert.match(report.reason, /verifier mismatch/);
 });

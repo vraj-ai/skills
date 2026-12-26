@@ -1,6 +1,6 @@
 ---
 name: route
-version: 1.7.0
+version: 1.8.0
 description: Answers which skill fits a task, where to start and what the user should run next in the pipeline. Maps intent to a vskills entry point or sequence and returns a paste-ready invocation. Routing alone starts no work.
 disable-model-invocation: true
 dependencies: [ship-record]
@@ -11,13 +11,20 @@ recommended: false
 # Route
 
 Recommend how to proceed and stop. Leave execution to the chosen workflow.
+Use the requested outcome, current state and authority. Never dispatch by keyword.
 
-Use `vskills profile plan` and ship-record's `references/profiles.md` to
+- For an active task, recommend inspecting the pending job and last result before continuing. Avoid duplicate launches. If already done, cite the evidence and stop.
+- In a fresh session, recommend `resume-work` to reconcile the checkpoint, branch, edits, proof and current instructions. Past grants expire. If ownership evidence still leaves two plausible tasks, ask which one. Recency alone cannot decide.
+- A pause with future continuation calls for `snapshot` now. Preserve exclusions, record interrupted jobs and incomplete proof, and skip planning for a save alone.
+- Questions about missing skills call for read-only visibility and dependency checks before any authorized repair. A readiness question goes to `land` for a decision only. Dismissed approval blocks readiness even with green checks.
+- A fix through a PR stays with `ship`. Require proof on the changed artifact before readiness. A PR mention alone never requests a review bot.
+
+For a delivery profile use `vskills profile plan` and ship-record's `references/profiles.md` to
 recommend A for a direct answer, B for solo delivery, C for independent
 review, advice or a council, D for separate worker assignments or E for
 parallel work with integrated review. For an unset preference explain the
 classification and give options. Routing alone never dispatches agents.
-Route by requested outcome before matching a specialty. A ticket through a PR stays with vskills ship, even if it mentions a pack, testing or design. Existing PR readiness goes to land. A local pause or continuation stays with snapshot or resume-work. An explicitly named standalone specialist owns only its requested task. Qualify ambiguous names by pack. Production launch planning belongs to shipping-and-launch when available and grants no deploy authority.
+An explicitly named standalone specialist owns only its requested task. Qualify ambiguous names by pack. Production launch planning belongs to shipping-and-launch when available and grants no deploy authority.
 
 The everyday commands are `ship`, `land`, `snapshot` and `resume-work`.
 Use the specialist table when the user requests just one part.

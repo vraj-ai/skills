@@ -1,6 +1,6 @@
 ---
 name: principle-bounded-repair
-version: 1.1.0
+version: 1.2.0
 description: Bounds repair loops when the same failure repeats. Changes the hypothesis after two identical failures and stops at the repair budget instead of retrying indefinitely or weakening acceptance.
 recommended: false
 ---
@@ -8,6 +8,16 @@ recommended: false
 # Principle: bounded repair
 
 State the budget before the first fix. Unless the task sets another limit, allow three repair rounds per issue. Count each attempted change and its verification, including failed attempts that taught nothing. After two identical failures, change the hypothesis or observation method, or stop.
+
+When a retry matters, keep one short line per attempt in the task record or current session. Include failure class, operation and target, result, changed condition and budget left. Resume that count across interruptions.
+
+| Failure | Before taking another action |
+|---|---|
+| Deterministic | Change the input or hypothesis. Repeating the same failure proves nothing. |
+| Environment | Run a clean control. Retry the affected check only after the condition changes. |
+| Forge or review | Refresh target, base, head, checks and eligibility before spending another review. |
+| Quota or permission | Preserve progress and name the blocked action. Keep the selected model, provider, effort and authority. |
+| Interrupted write | Inspect the job and destination. Reuse completed work. Repeat only if absent and no longer running. If uncertain, stop that action. |
 
 ## When the budget expires
 

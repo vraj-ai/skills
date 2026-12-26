@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.4.0
+version: 2.5.0
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
@@ -25,7 +25,8 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 ## Checkpoint and resume
 
 - Create the directory and record per [references/record.md](references/record.md). Start Updated as `pending`. Run `vskills record checkpoint <slug>` to attest from Git, observe dirty and upstream state, and check the result. Require exit 0.
-- On resume inspect the existing claim first. A listing reports the recorded branch even in another worktree. `vskills record check <slug> --require head` also requires the current branch and tip to match. Exit 3 means drift, 1 invalid or missing data, 2 usage or tool failure. Never overwrite evidence to make a check pass.
+- Start with `vskills record check <slug> --summary`. Use `--json` instead for full paths and positions. Both compare the current checkout with the imported source and linked local observation separately. Follow the [recovery limits](references/record.md) for unknowns. Prior proof is historical.
+- Add `--require head` to require the checked-out branch and tip to match the record. Exit 3 means head or branch drift, 1 invalid or missing record data, 2 usage or tool failure. Missing edits can still return 0. Never overwrite evidence to make a check pass.
 - `observe` alone writes `<slug>.observed.json` without editing the record. See [optional hooks](references/hooks.md). `attest` updates Updated and Peak without capturing dirty state.
 
 ## Reconcile
@@ -40,4 +41,6 @@ For readiness only on one solo Small PR with no record, `verdict compare --pr <n
 
 ## Handoff
 
-`handoff export <slug> --out <outside-path>` writes the record and position, including dirty paths without contents. Both directions refuse suspected credentials (exit 4). Export refuses paths inside the checkout. Without `--out` it prints to stdout. `handoff import <slug> --from <file>` creates the record or backs up a different prior copy. Check for a newer local record before import. Inspect the original claim and recover missing edits before attesting. Treat any imported permission or approval as unverified.
+`handoff export <slug> --out <outside-path>` writes the record and captured position, including paths and fingerprints without file contents. Both directions refuse suspected credentials (exit 4). Inspect before sharing. Export refuses paths inside the checkout. Without `--out` it prints to stdout.
+
+`handoff import <slug> --from <file>` preserves the source separately, leaves local observations alone and backs up replaced copies. Exit 3 preserves a newer or invalid receiver record or conflicting source evidence. Compare before replacing anything. Recover missing edits before attesting. Treat imported permissions and approvals as unverified.

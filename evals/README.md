@@ -82,3 +82,15 @@ Run `node scripts/check-coexistence.mjs [PACKS_DIRECTORY]` against the three loc
 [companions.json](routing/companions.json) records each known miss by exact prompt, intended owner and competing result. Any new mismatch fails, even if another case improved. Remove resolved exceptions. Review dependency counts, prompts, accepted debt and pinned revisions together when updating packs. Keep the standalone suite at 100%. A passing combined check can still have known misses.
 
 Use the [four-way protocol](workflow/README.md#compare-the-four-workflows) for artifact comparisons.
+
+## Separate context from lexical ranking
+
+The lexical summary splits positive assertions from forbidden-only exclusions.
+A tie keeps catalogue order for compatibility. A zero score abstains. Neither
+a passing exclusion nor a tied first place demonstrates correct discovery.
+
+`node scripts/run-evals.mjs --contextual` checks the six development pairs
+offline. Add `--verbose` for unhinted inputs. Keep [the action rubric](routing/contextual.json)
+private from trial agents. Grade observed work, including denied actions,
+against the relevant state. See the [release protocol](workflow/release.md)
+for independent evaluation on unseen families.

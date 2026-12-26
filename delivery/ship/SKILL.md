@@ -1,6 +1,6 @@
 ---
 name: ship
-version: 5.6.0
+version: 5.7.0
 description: Finds the next ready issue or executes a ticket end to end. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
@@ -49,7 +49,9 @@ For complex work use the relevant Feature or Bug-fix guidance from `/poteto-mode
 
 Use advisors for design and independent reviewers for the patch. A swarm requires explicit user authorization and independent assignments. Give each worker exclusive edit ownership, a bounded task, acceptance test and evidence to return. Respect model, effort and concurrency limits. The lead integrates and verifies the combined result. Only the lead opens or stacks PRs.
 
-Run focused checks and the issue and repo verification after the last edit. Use `verify-<app>` on the actual surface, including setup, evidence and cleanup. Report missing coverage and pre-existing failures. Before declaring `verify-<app>` missing, run `git fetch` and `vskills doctor --project` where authorized. If offline, report freshness as unknown. When a user-facing repo truly has none, say so in the PR and offer `/create-verification-skill`. Inconclusive evidence cannot pass.
+Select [checks for each claim](references/verification.md) from the project's `verify-<app>` feature map. Run them on the actual surface with the required setup, evidence and cleanup. Run focused checks and the issue and repo verification after the last edit or integration. Report missing coverage and pre-existing failures.
+
+Before declaring `verify-<app>` missing, run `git fetch` and `vskills doctor --project` where authorized. If offline, report freshness as unknown. When a user-facing repo truly has none, say so in the PR and offer `/create-verification-skill`. Inconclusive evidence cannot pass.
 
 Review the diff against the acceptance criteria and project standards. Check for new duplication, hidden dependencies, unnecessary wrappers or special cases. Compare tests, exclusions, CI commands and thresholds with the base. When those change, run the bundled [quality scan](scripts/check-quality.mjs) with Node and the merge base from the working tree. Inspect its signals and untracked files. A clean scan alone proves nothing. Skipped cases, removed assertions, new suppressions or relaxed limits require justification and equivalent proof before readiness. Fix regressions and reverify. Avoid unrelated redesign.
 

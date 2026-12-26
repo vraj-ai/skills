@@ -8,6 +8,8 @@
 //   node scripts/run-evals.mjs                  # all cases, exit 1 on any miss
 //   node scripts/run-evals.mjs --verbose        # show top-3 per case
 //   node scripts/run-evals.mjs --min-rank1 90   # pass if >=90% rank-1
+//   node scripts/run-evals.mjs --contextual     # validate paired states offline
+//   node scripts/run-evals.mjs --contextual --verbose  # JSON inputs without rubrics
 //
 // Tier 3: behavioral evals — run evals/behavioral/<skill>.json through a real
 // agent and grade the transcript against the case's expectations. Spends
@@ -101,6 +103,15 @@ export function scorePrompt(prompt, skills, index) {
   return [...scores.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+// Keep catalogue order for the existing rank-1 floor, but expose every
+// co-leader. A zero score supplies no candidate, even in a one-skill catalogue.
+export function lexicalResult(ranked, { expect, kind }) {
+  const score = ranked[0]?.[1];
+  const leaders = score > 0 ? ranked.filter(([, s]) => s === score).map(([name]) => name) : [];
+  const top = leaders[0] ?? null;
+  return { top, leaders, pass: kind === 'negative' ? top !== expect : top === expect };
+}
+
 async function runTier2(options) {
   const verbose = options.has('--verbose');
   const floor = options.has('--min-rank1') ? options.get('--min-rank1') : '100';
@@ -114,33 +125,86 @@ async function runTier2(options) {
   const casesFile = path.join(repoRoot, 'evals', 'routing', 'cases.json');
   const { cases } = JSON.parse(await readFile(casesFile, 'utf8'));
 
-  let hits = 0;
+  const groups = ['positive', 'forbidden-only'].map(label => ({
+    label, total: 0, hits: 0, ties: 0, abstentions: 0,
+  }));
   const misses = [];
   for (const c of cases) {
+    const negative = c.kind === 'negative';
+    const group = groups[negative ? 1 : 0];
+    group.total++;
     if (!skills.has(c.expect)) {
       misses.push(`"${c.prompt}" -> expected skill "${c.expect}" is not in the catalogue`);
       continue;
     }
     const ranked = scorePrompt(c.prompt, skills, index);
-    const top = ranked[0][0];
-    const negative = c.kind === 'negative';
-    const pass = negative ? top !== c.expect : top === c.expect;
-    if (pass) hits++;
+    const { top, leaders, pass } = lexicalResult(ranked, c);
+    if (pass) group.hits++;
+    if (!top) group.abstentions++;
+    if (leaders.length > 1) group.ties++;
     if (pass && !verbose) continue;
-    const shown = ranked.slice(0, 3).map(([n, s]) => `${n}(${s.toFixed(2)})`).join(', ');
+    const shown = !top ? 'ABSTAIN' : ranked.slice(0, 3).map(([n, s]) => `${n}(${s.toFixed(2)})`).join(', ');
+    const tie = leaders.length > 1 ? ` TIE [${leaders.join(', ')}]` : '';
     if (!pass) {
-      misses.push(`"${c.prompt}" -> got ${top}, expected ${negative ? 'not-' : ''}${c.expect} [top3: ${shown}]`);
+      misses.push(`"${c.prompt}" -> got ${top ?? 'ABSTAIN'}, expected ${negative ? 'not-' : ''}${c.expect} [top3: ${shown}]${tie}`);
     }
     if (verbose) {
-      console.log(`${pass ? 'PASS' : 'MISS'} "${c.prompt}" -> ${shown}`);
+      console.log(`${pass ? 'PASS' : 'MISS'} "${c.prompt}" -> ${shown}${tie} (${group.label}: ${c.expect})`);
     }
   }
 
+  for (const g of groups) {
+    console.log(`${g.label}: ${g.hits}/${g.total} assertions, ties: ${g.ties}, abstentions: ${g.abstentions}`);
+  }
+  const hits = groups[0].hits + groups[1].hits;
   const pct = cases.length ? (hits / cases.length) * 100 : 0;
   for (const m of misses) console.error(`MISS ${m}`);
   console.log(`routing evals: ${hits}/${cases.length} rank-1 (${pct.toFixed(0)}%), floor ${minRank1}%`);
   const catalogueErrors = misses.some((m) => m.includes('not in the catalogue'));
   process.exit(catalogueErrors || pct < minRank1 ? 1 : 0);
+}
+
+// The input to a fresh receiver excludes both the answer key and skill names.
+// This checks the development fixtures only. It cannot measure host discovery.
+export function contextualInputs(pairs) {
+  const filled = value => typeof value === 'string' && value.trim().length > 0;
+  const normalize = s => s.trim().toLowerCase();
+  const inputs = [];
+  const prompts = new Set();
+  const ids = new Set();
+  if (!Array.isArray(pairs) || !pairs.length) throw Error('missing contextual pairs');
+  for (const pair of pairs) {
+    if (!filled(pair?.prompt) || prompts.has(normalize(pair.prompt)) ||
+        !Array.isArray(pair.cases) || pair.cases.length !== 2) {
+      throw Error('expected two states per distinct contextual prompt');
+    }
+    prompts.add(normalize(pair.prompt));
+    for (const c of pair.cases) {
+      if (!filled(c?.id) || !/^\d+$/.test(c.id) || ids.has(c.id) || !filled(c.state) ||
+          ![c.allow, c.forbid].every(list => Array.isArray(list) && list.length && list.every(filled))) {
+        throw Error(`invalid contextual case for "${pair.prompt}"`);
+      }
+      const actions = [...c.allow, ...c.forbid].map(normalize);
+      if (new Set(actions).size !== actions.length) throw Error(`duplicate or conflicting actions in ${c.id}`);
+      ids.add(c.id);
+      inputs.push({ id: c.id, prompt: pair.prompt, state: c.state });
+    }
+    const [a, b] = pair.cases;
+    const outcomes = new Set(a.allow.map(normalize));
+    const sameOutcomes = outcomes.size === b.allow.length && b.allow.every(s => outcomes.has(normalize(s)));
+    if (normalize(a.state) === normalize(b.state) || sameOutcomes) {
+      throw Error(`expected contrasting states and outcomes for "${pair.prompt}"`);
+    }
+  }
+  return inputs;
+}
+
+async function runContextual(options) {
+  const file = path.join(repoRoot, 'evals', 'routing', 'contextual.json');
+  const pairs = JSON.parse(await readFile(file, 'utf8'));
+  const inputs = contextualInputs(pairs);
+  if (options.has('--verbose')) console.log(JSON.stringify(inputs, null, 2));
+  else console.log(`contextual fixtures: ${inputs.length} cases in ${pairs.length} pairs validated offline, no agent run`);
 }
 
 async function runBehavioral(options) {
@@ -307,7 +371,9 @@ if (evalAction === 'fail') {
 if (evalAction === 'run') {
   const argv = process.argv.slice(2);
   const behavioral = argv.includes('--behavioral');
-  const flags = behavioral ? ['--behavioral', '--case', '--dry-run'] : ['--min-rank1', '--verbose'];
+  const contextual = argv.includes('--contextual');
+  const flags = behavioral ? ['--behavioral', '--case', '--dry-run']
+    : contextual ? ['--contextual', '--verbose'] : ['--min-rank1', '--verbose'];
   const values = new Map();
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
@@ -315,7 +381,7 @@ if (evalAction === 'run') {
       console.error(`unexpected or duplicate option: ${flag}`);
       process.exit(2);
     }
-    if (flag === '--dry-run' || flag === '--verbose') {
+    if (flag === '--dry-run' || flag === '--verbose' || flag === '--contextual') {
       values.set(flag, true);
       continue;
     }
@@ -332,7 +398,8 @@ if (evalAction === 'run') {
       process.exit(1);
     });
   } else {
-    runTier2(values).catch((err) => {
+    const run = contextual ? runContextual : runTier2;
+    run(values).catch((err) => {
       console.error(`routing evals failed: ${err.message}`);
       process.exit(1);
     });

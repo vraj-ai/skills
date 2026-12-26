@@ -57,6 +57,10 @@ and automatic coverage depends on the host loading the instructions.
 > skip planning and the record through single-PR readiness. Save unfinished
 > work immediately with `/snapshot`. Use `/resume-work` to reconcile before
 > continuing. Saved preferences and handoffs never grant permission.
+> “Keep going” follows the active task after checking the last action. With
+> no active task reconcile one clear checkpoint or ask which of several.
+> Diagnose missing skills with `/setup-vskills` before any requested repair.
+> A readiness question grants no merge. “Pause and resume later” saves only.
 
 Verify the four skills and ship-record are discoverable before enabling
 the rule. A saved preference never overrides current permissions, independent

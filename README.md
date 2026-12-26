@@ -81,6 +81,12 @@ These four commands cover everyday work. The agent handles supporting skills.
 
 ### Choosing how much help to use
 
+For a read-only recovery check use `vskills record check invoices --summary`.
+Use `--json` for the full comparison of source, local and current inputs.
+A matching HEAD can still hide missing edits or different staged bytes.
+[Recovery limits](delivery/ship-record/references/record.md#recovery) explain
+what travels and when to verify again.
+
 Run `/setup-vskills profiles` to change the choice later. **Ask each time**
 is the default if you skip setup. The agent explains its classification and
 offers options once per new task. **Solo** keeps work with one agent.

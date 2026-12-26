@@ -23,6 +23,26 @@ test('routing requires a finite percentage floor', () => {
   const result = run(['--min-rank1', '90.5', '--verbose']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /floor 90\.5%/);
+  assert.match(result.stdout, /^positive: \d+\/\d+ assertions, ties: \d+, abstentions: \d+$/m);
+  assert.match(result.stdout, /^forbidden-only: \d+\/\d+ assertions, ties: \d+, abstentions: \d+$/m);
+});
+
+test('contextual mode validates offline and exports only unhinted paired inputs', () => {
+  const env = { ...process.env, VSKILLS_EVAL_AGENT_CMD: 'must-not-launch', VSKILLS_EVAL_GRADER_CMD: 'must-not-launch' };
+  const summary = run(['--contextual'], env);
+  assert.equal(summary.status, 0, summary.stderr);
+  assert.match(summary.stdout, /validated offline, no agent run/);
+  const result = run(['--contextual', '--verbose'], env);
+  assert.equal(result.status, 0, result.stderr);
+  const inputs = JSON.parse(result.stdout);
+  for (const input of inputs) assert.deepEqual(Object.keys(input).sort(), ['id', 'prompt', 'state']);
+  for (const prompt of ['Keep going', 'Continue where you left off', 'I can’t see my skills',
+    'Pause for now, we’ll resume later', 'Is this safe to merge?', 'Fix this and open a PR']) {
+    assert.equal(inputs.filter(c => c.prompt === prompt).length, 2, prompt);
+  }
+  for (const extra of [['--behavioral', 'ship'], ['--min-rank1', '0'], ['--contextual'], ['--dry-run']]) {
+    assert.equal(run(['--contextual', ...extra], env).status, 2);
+  }
 });
 
 test('behavioral grading requires successful execution and one valid result per expectation', async t => {
