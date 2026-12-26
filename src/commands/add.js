@@ -39,24 +39,15 @@ export async function runAdd({ names, repoRoot, installRoot, targets }) {
     messages.push(...warnings.map((w) => `${name}: ${w}`));
     linkFailures.push(...failures);
   }
+  if (!results.length) return { ok: false, results, messages, linkFailures };
   await writeManifest(installRoot, manifest);
 
-  // A stored selection is init's install list — a later plain `init` would
-  // otherwise retire what `add` just installed. No selection stored, or the
-  // 'all' sentinel, already covers everything, so there's nothing to add to.
-  // The 'recommended' sentinel does NOT cover an opt-in skill, so it has to
-  // become an explicit list here: the tier as it stands today plus what was
-  // just added. That gives up the tier subscription, which is the cost of
-  // pinning a skill the tier does not include.
+  // Pin the tier only when a requested opt-in root actually installed.
+  // Dependencies of recommended roots are already included on the next init.
   const { selection: storedSelection } = await readConfig(installRoot);
   if (storedSelection === 'recommended') {
-    // Adding a skill the tier already covers changes nothing, so keep the
-    // subscription rather than freezing it for a no-op. Only the requested
-    // names decide that: a recommended root can pull an opt-in dependency
-    // into the closure, and init installs that closure anyway, so it must
-    // not end the subscription.
     const tier = new Set(recommendedNames(skills));
-    if (names.some((n) => !tier.has(n))) {
+    if (results.some(({ name, status }) => status !== 'drifted' && names.includes(name) && !tier.has(name))) {
       await writeConfig(installRoot, { selection: [...new Set([...tier, ...order])] });
     }
   } else if (Array.isArray(storedSelection)) {

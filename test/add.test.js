@@ -203,3 +203,17 @@ test('add explains why a duplicate skill is unavailable', async (t) => {
   assert.match(result.messages.join('\n'), /duplicate skill name "alpha"/);
   assert.deepEqual(await fs.readdir(installRoot), []);
 });
+
+test('failed opt-in roots never freeze the recommended subscription', async t => {
+  const repoRoot = await makeTmpDir();
+  const installRoot = await makeTmpDir();
+  t.after(() => cleanup(repoRoot, installRoot));
+  await writeSkill(repoRoot, 'core', { name: 'core', recommended: true });
+  await writeSkill(repoRoot, 'broken', { name: 'broken', dependencies: ['missing'] });
+  await writeConfig(installRoot, { selection: 'recommended' });
+  for (const names of [['broken'], ['core', 'broken']]) {
+    const result = await runAdd({ names, repoRoot, installRoot, targets: [] });
+    assert.equal(result.ok, false);
+    assert.equal((await readConfig(installRoot)).selection, 'recommended');
+  }
+});
