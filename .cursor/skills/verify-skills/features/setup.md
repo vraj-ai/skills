@@ -12,4 +12,4 @@ For a manual check, run `node bin/vskills.js doctor` against the intended user i
 
 For full diagnostics exercise `doctor --full --offline` in a temporary home. Check that missing checkouts fail, link failures cannot hide provider problems, duplicate and stale copies are identified, and absent discovery remains unverified. Include a snapshot with a missing required model. Confirm no check repairs files or launches a provider.
 
-Repeat full diagnostics without a readable manifest and with a missing or malformed inventory. Each failed section must remain unverified and cause a nonzero exit. The other sections must still report their findings. Keep invalid JSON contents out of the output.
+Repeat full diagnostics with unreadable catalogue directories, invalid ownership or configuration shapes, and a missing or malformed inventory. Each failed section must remain unverified and cause a nonzero exit. The other sections must still report their findings. Keep invalid JSON contents out of the output.

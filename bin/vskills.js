@@ -267,12 +267,17 @@ async function main(argv) {
       return ok ? 0 : 1;
     }
     const unverified = reason => ({ issues: [reason], summary: 'vskills doctor: core unverified' });
-    const { issues, summary, skillDirs } = targets
-      ? await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection }).catch(error => {
-          if (!full) throw error;
-          return unverified(error instanceof SyntaxError ? 'invalid catalogue manifest JSON' : error.code || error.message);
-        })
-      : unverified('unreadable .vskills-config.json');
+    let catalogue, core;
+    try {
+      catalogue = await discoverSkills(repoRoot);
+      core = targets
+        ? await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection, catalogue })
+        : unverified('unreadable .vskills-config.json');
+    } catch (error) {
+      if (!full) throw error;
+      core = unverified(error instanceof SyntaxError ? 'invalid catalogue manifest JSON' : error.code || error.message);
+    }
+    const { issues, summary, skillDirs } = core;
     for (const issue of issues) console.error(warningLine(issue));
     const offline = flags.includes('--offline');
     let source = { state: 'unknown', text: 'source: catalogue selection unverified' };
@@ -284,8 +289,7 @@ async function main(argv) {
     console.log(`${summary}, ${source.text}`);
     if (full) {
       const { fullDoctor } = await import('../src/commands/full-doctor.js');
-      const { skills } = await discoverSkills(repoRoot);
-      const result = await fullDoctor({ installRoot, targets, offline, inventory, catalogue: skills });
+      const result = await fullDoctor({ installRoot, targets, offline, inventory, catalogue: catalogue?.skills });
       for (const line of result.lines) console.log(line);
       for (const issue of result.issues) console.error(warningLine(issue));
       if (result.issues.length || source.state === 'differs' || (!offline && source.state === 'unknown')) return 1;

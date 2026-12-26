@@ -15,14 +15,14 @@ async function fixture(t) {
   const home = await makeTmpDir('vskills-doctor-');
   t.after(() => cleanup(home));
   const root = path.join(home, '.agents', 'skills');
-  function cli(...args) {
-    const result = spawnSync(process.execPath, [bin, ...args], {
+  function launch(nodeFlags, ...args) {
+    const result = spawnSync(process.execPath, [...nodeFlags, bin, ...args], {
       encoding: 'utf8', env: { ...fixtureEnv(), HOME: home, USERPROFILE: home,
         VSKILLS_PACK_PSTACK: '', VSKILLS_PACK_ADDYOSMANI: '', VSKILLS_PACK_MATTPOCOCK: '', VSKILLS_PACK_CALDOAI: '' },
     });
     return { status: result.status, output: result.stdout + result.stderr };
   }
-  return { home, root, cli };
+  return { home, root, launch, cli: (...args) => launch([], ...args) };
 }
 
 test('doctor is read-only on an empty home and verifies a repeat install', async t => {
@@ -223,4 +223,68 @@ test('full doctor preserves companion results on inventory read, parse and valid
     assert.match(report.output, reason);
     assert.doesNotMatch(report.output, /private-value/);
   }
+});
+
+test('full doctor rejects invalid ownership and configuration shapes without inferring links', async t => {
+  const { cli, home, root } = await fixture(t);
+  assert.equal(cli('init').status, 0);
+  const inventory = path.join(home, 'inventory.json');
+  await fs.writeFile(inventory, JSON.stringify({
+    observedAt: new Date().toISOString(),
+    providers: [{ name: 'editor', expected: ['ship'], skills: [] }],
+  }));
+  for (const [file, values] of [
+    ['.vskills-manifest.json', [{ skills: null }, { skills: [] }, {}, { skills: { ship: null } }]],
+    ['.vskills-config.json', [[], 'broken', null]],
+  ]) {
+    const location = path.join(root, file);
+    const saved = await fs.readFile(location);
+    for (const value of values) {
+      await fs.writeFile(location, JSON.stringify(value));
+      const report = cli('doctor', '--full', '--offline', '--inventory', inventory);
+      assert.equal(report.status, 1);
+      assert.match(report.output, /core unverified/);
+      assert.match(report.output, /pack links unverified/i);
+      assert.match(report.output, /pstack checkout absent/);
+      assert.match(report.output, /editor: missing ship/);
+      assert.doesNotMatch(report.output, /links verified|\d+\/\d+ links/);
+      assert.equal(await fs.readFile(location, 'utf8'), JSON.stringify(value));
+    }
+    await fs.writeFile(location, saved);
+  }
+});
+
+test('catalogue discovery failure leaves pack, skill presence and model checks available', async t => {
+  const { cli, home, root, launch } = await fixture(t);
+  assert.equal(cli('init').status, 0);
+  const inventory = path.join(home, 'inventory.json');
+  await fs.writeFile(inventory, JSON.stringify({
+    observedAt: new Date().toISOString(),
+    providers: [{
+      name: 'editor', expected: ['ship', 'land'], skills: [{ skill: 'ship', dir: path.join(root, 'ship') }],
+      models: [], requiredModels: ['builder'],
+    }],
+  }));
+  // Simulate an unreadable catalogue even when the test runs as root.
+  const preload = path.join(home, 'deny.cjs');
+  await fs.writeFile(preload, `
+    const fs = require('node:fs/promises');
+    const readdir = fs.readdir;
+    fs.readdir = async (dir, ...args) => {
+      if (dir === require('node:path').resolve(process.argv[1], '../..')) {
+        throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      }
+      return readdir(dir, ...args);
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const { status, output } = launch(['--require', preload], 'doctor', '--full', '--offline', '--inventory', inventory);
+  assert.equal(status, 1);
+  assert.match(output, /core unverified/);
+  assert.match(output, /EACCES/);
+  assert.match(output, /pstack checkout absent/);
+  assert.match(output, /editor: .*unverified.*ship/);
+  assert.match(output, /editor: missing land/);
+  assert.match(output, /editor: model unavailable builder/);
+  assert.doesNotMatch(output, /at async |stale copy|missing ship/);
 });

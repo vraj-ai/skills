@@ -20,7 +20,7 @@ import { lstat, mkdir, readdir, readFile, readlink, realpath, rename, symlink, u
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateTargets } from './targets.mjs';
+import { parseInstallConfig, parseInstallManifest, validateTargets } from './targets.mjs';
 
 // Order is priority: when two packs ship the same skill name, the earlier
 // pack wins and the later one is skipped. vskills' own catalogue beats all.
@@ -191,9 +191,9 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
   const counts = { linked: 0, 'up-to-date': 0, replaced: 0 };
   const backupRoot = path.join(installRoot, '.vskills-backup');
   const manifest = await readFile(path.join(installRoot, '.vskills-manifest.json'), 'utf8')
-    .then((raw) => JSON.parse(raw).skills ?? {})
-    .catch(() => {
-      if (local) throw new Error('cannot check pack ownership without a readable .vskills-manifest.json');
+    .then(raw => parseInstallManifest(raw).skills)
+    .catch(error => {
+      if (local || error.code !== 'ENOENT') throw new Error('cannot check pack ownership without a readable .vskills-manifest.json');
       log.push('no readable .vskills-manifest.json — run vskills init first, or pack skills may claim vskills names');
       return {};
     });
@@ -344,7 +344,7 @@ async function main() {
     return;
   }
   const config = await readFile(path.join(installRoot, '.vskills-config.json'), 'utf8')
-    .then(JSON.parse)
+    .then(parseInstallConfig)
     .catch(error => {
       if (error.code === 'ENOENT') return {};
       throw error;

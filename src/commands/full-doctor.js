@@ -38,10 +38,14 @@ export async function inspectInventory(inventory, catalogue) {
     seen.add(name);
     const found = new Set();
     for (const { skill, dir } of skills) {
-      if (!catalogue.has(skill) || !path.isAbsolute(dir))
+      if (typeof skill !== 'string' || !skill.trim() || typeof dir !== 'string' || !path.isAbsolute(dir))
         throw Error('expected catalogue skill and absolute directory');
       if (found.has(skill)) issues.push(name + ': duplicate ' + skill);
       found.add(skill);
+      if (!catalogue?.has(skill)) {
+        issues.push(name + ': copy unverified for ' + skill + ' (catalogue entry unavailable)');
+        continue;
+      }
       try {
         if ((await hashDir(await realpath(dir))) !== (await hashDir(catalogue.get(skill).dir))) {
           issues.push(name + ': stale copy of ' + skill);
