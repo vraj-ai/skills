@@ -39,6 +39,10 @@ one job properly. These run in any harness that can load one (Claude Code,
 Cursor, Codex, omp, OpenCode, Pi, T3 Code) with any model. `vskills` is the
 zero-dependency installer.
 
+## Choose the scope
+
+Use vskills to carry work through review, recover after interruptions and protect the merge decision. Four everyday commands own that lifecycle. Keep an individual specialist for a design question, accessibility check or launch plan. A local save never makes a WIP commit. A verified PR never authorizes deployment. See [specialist boundaries](delivery/ship/references/specialists.md).
+
 ## Quick start
 
 **1. Install.** The same command works on macOS, Linux, and Windows PowerShell:
@@ -287,6 +291,7 @@ See [VENDORED.md](VENDORED.md) for provenance.
 ### Evals
 
 `npm test` runs structural validation and prompt-to-skill routing checks.
+The [comparison protocol](evals/workflow/README.md#compare-the-four-workflows) holds the model and task fixed while changing the workflow. CI also checks [companion routing](evals/README.md#companion-routing).
 The [behavioral evals](evals/README.md) run on demand to check whether
 an agent following the skill does what it promises.
 
@@ -350,8 +355,9 @@ CLI also compares its files with `main` on GitHub and ends its summary with
 `source: matches main` or the names that differ. That result does not change
 the exit code. Use `--offline` to skip it.
 Use `node bin/vskills.js doctor` from this checkout to check against local
-source. A clean result covers the configured catalogue paths. Check third-party
-packs separately.
+source. A clean result covers the configured catalogue paths.
+
+For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
 
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
 `setup-vskills`, and `ponytail`. Their dependencies bring in `land`,

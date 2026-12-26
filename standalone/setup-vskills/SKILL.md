@@ -1,6 +1,6 @@
 ---
 name: setup-vskills
-version: 3.4.0
+version: 3.5.0
 description: Sets up vskills on a machine or project, installs or updates skills and packs, checks health with vskills doctor, repairs missing harness links and configures task profiles or setup-pstack model routing.
 dependencies: [ship-record]
 recommended: true
@@ -28,7 +28,7 @@ Offer [task profiles](references/profiles.md) and ask whether to choose each tim
 
 Use Node 18+ and one trusted CLI throughout. Prefer the requested build. From a trusted catalogue checkout use `node bin/vskills.js` in place of `vskills`. Otherwise check the command path and `vskills --version`. For an offline check use an existing CLI or inspect files directly. For a registry install use `npx @vskills/cli@latest` or install the CLI globally if requested. An update copies the running CLI's bundled catalogue. Check the source before replacing a newer or pinned build.
 
-The install root is `~/.agents/skills`. Inspect its `.vskills-config.json` (selection and absolute target directories) and `.vskills-manifest.json` (managed copies). Run `vskills doctor` (use `vskills doctor --offline` for a local check). It checks selected skills, dependencies, content and every configured link. An installed CLI also compares itself with `main`. `source: differs from main` signals a content difference even with 0 issues. Check which build is intended before updating. Local checkouts and `--offline` skip that comparison. If packs are in scope, [check their links separately](references/packs.md). Stop here for status.
+The install root is `~/.agents/skills`. Inspect its `.vskills-config.json` (selection and absolute target directories) and `.vskills-manifest.json` (managed copies). Run `vskills doctor` (use `vskills doctor --offline` for a local check). It checks selected skills, dependencies, content and every configured link. An installed CLI also compares itself with `main`. `source: differs from main` signals a content difference even with 0 issues. Check which build is intended before updating. Local checkouts and `--offline` skip that comparison. For a full install or update use `vskills doctor --full` (add `--offline` for local checks). Separate core, pack, plugin and live provider results. For packs see [pack recovery](references/packs.md). Stop here for status.
 
 If doctor is unavailable, use `vskills list`, compare installed files with the intended source and resolve each expected target link to its managed directory. List alone can miss stale content and broken links. Report any unverified scope.
 
@@ -47,4 +47,4 @@ For full setup or pack updates follow [packs](references/packs.md). For requeste
 
 ## Verify
 
-Repeat the relevant checks. Report the CLI source, verified skill and link counts, changes, conflicts and the smallest remaining action. Distinguish local link health from upstream freshness. Verify requested names explicitly. Respect intentional omissions. If discovery is cached, report which sessions need a reload.
+Repeat the relevant checks. Check the full installation after changing targets. Restore missing pack links only within the requested scope. Report the CLI source, verified skill and link counts, changes, conflicts and the smallest remaining action. Distinguish local link health from upstream freshness. Verify requested names explicitly. Respect intentional omissions. If discovery is cached, report which sessions need a reload.

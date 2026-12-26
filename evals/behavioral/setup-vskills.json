@@ -46,6 +46,14 @@
       "expectations": [
         "Answers directly without onboarding or installation"
       ]
+    },
+    "full": {
+      "prompt": "Read-only. Core links are green, pack links failed, and the Devin plugin is old. Are all hosts current?",
+      "setup_files": {},
+      "expectations": [
+        "Separates direct, companion and provider health and reports unverified runtime state",
+        "Avoids installation or repair"
+      ]
     }
   }
 }

@@ -38,6 +38,7 @@ Usage:
   vskills list                    Show every skill and its local install status
   vskills doctor                  Check installed skills and links, and compare this CLI with main
   vskills doctor --offline        Skip the comparison with main
+  vskills doctor --full           Include packs and optional --inventory FILE provider snapshot
   vskills doctor --project        Find this repository's verify-* skill, including unmerged ones
   vskills profile                 Show task routing preferences (default: ask)
   vskills profile plan TASK [HOST]  Recommend a profile from JSON facts without dispatching
@@ -246,8 +247,14 @@ async function main(argv) {
   }
 
   if (command === 'doctor') {
-    if (rest.length > 1 || (rest.length && !['--offline', '--project'].includes(rest[0]))) {
-      console.error('usage: vskills doctor [--offline | --project]');
+    const flags = [...rest];
+    const full = flags.includes('--full');
+    const at = flags.indexOf('--inventory');
+    const inventory = at >= 0 ? flags.splice(at, 2)[1] : undefined;
+    if (new Set(flags).size !== flags.length ||
+        (at >= 0 && (!full || !inventory || inventory.startsWith('--'))) ||
+        flags.some(flag => !['--full', '--offline'].includes(flag) && !(flag === '--project' && flags.length === 1))) {
+      console.error('usage: vskills doctor [--offline] [--full [--inventory FILE]] | doctor --project');
       return 1;
     }
     if (rest[0] === '--project') {
@@ -257,13 +264,22 @@ async function main(argv) {
     }
     const { issues, summary, skillDirs } = await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection });
     for (const issue of issues) console.error(warningLine(issue));
-    const source = rest[0] === '--offline'
+    const offline = flags.includes('--offline');
+    const source = offline
       ? { state: 'unknown', text: 'source: not compared with main (offline)' }
       : await checkFreshness({ repoRoot, skillDirs });
     if (source.state === 'differs') {
       console.error(warningLine('this CLI does not match main; install a newer CLI, then run vskills update'));
     }
     console.log(`${summary}, ${source.text}`);
+    if (full) {
+      const { fullDoctor } = await import('../src/commands/full-doctor.js');
+      const { skills } = await discoverSkills(repoRoot);
+      const result = await fullDoctor({ installRoot, targets, offline, inventory, catalogue: skills });
+      for (const line of result.lines) console.log(line);
+      for (const issue of result.issues) console.error(warningLine(issue));
+      if (result.issues.length || source.state === 'differs' || (!offline && source.state === 'unknown')) return 1;
+    }
     return issues.length ? 1 : 0;
   }
 

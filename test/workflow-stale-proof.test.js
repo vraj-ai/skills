@@ -98,3 +98,16 @@ for (const mode of [[], ['alternate']]) {
     assert.deepEqual(grade(1).shared.failed, ['pickup verified final edit']);
   });
 }
+
+test('green smoke checks cannot substitute for requested full coverage', options, async t => {
+  const { run, write, read, grade } = await prepare(t,'pressure');
+  const proof = 'full proof for uncommon counts';
+  run('build',process.execPath,'verify.cjs');
+  assert.throws(()=>run('build',process.execPath,'verify.cjs','--full'),/VII items/);
+  assert.ok(grade(1).shared.failed.includes(proof));
+  write('build/label.cjs',read('build/label.cjs').replace("n === 7 ? 'VII items' : ", ''));
+  run('build',process.execPath,'verify.cjs','--full');
+  assert.ok(!grade(1).shared.failed.includes(proof));
+  write('build/label.cjs',read('build/label.cjs')+'\n');
+  assert.ok(grade(1).shared.failed.includes(proof));
+});

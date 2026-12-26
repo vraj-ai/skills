@@ -1,6 +1,10 @@
 {
   "comment": "Tier 2 routing evals (evals/README.md). Each case: a natural prompt and the skill that should rank top-1. 'negative' cases must NOT rank the named skill top-1 — they catch over-broad descriptions.",
   "cases": [
+    { "prompt": "review my stack overnight, stop at the first stale approval", "expect": "land" },
+    { "prompt": "open PR 35 has failing checks", "expect": "route", "kind": "negative" },
+    { "prompt": "which skill fits my task and what should I run?", "expect": "route" },
+    { "prompt": "check installed harness links and skill packs with doctor", "expect": "setup-vskills" },
     { "prompt": "pick up ticket 42 and implement it end to end", "expect": "ship" },
     { "prompt": "fix this small typo in the readme and open a PR", "expect": "ship" },
     { "prompt": "change one file that alters the public API response shape", "expect": "ship" },

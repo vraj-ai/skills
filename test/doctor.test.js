@@ -91,3 +91,49 @@ test('invalid harness paths stop the catalogue before any partial update', async
   await assert.rejects(fs.lstat(first), { code: 'ENOENT' });
   assert.deepEqual(await fs.readdir(root), ['.vskills-config.json']);
 });
+
+test('full diagnostics separate core health, missing packs and discovery without writes', async t => {
+  const {cli,home,root} = await fixture(t);
+  assert.equal(cli('init').status,0);
+  const before = await fs.readdir(path.join(home,'.agents'));
+  const full = cli('doctor','--offline','--full');
+  assert.equal(full.status,1);
+  assert.match(full.output,/0 issues, source: not compared/);
+  assert.match(full.output,/Companion packs: 0 links verified/);
+  assert.match(full.output,/models unverified/);
+  assert.deepEqual(await fs.readdir(path.join(home,'.agents')),before);
+  const inventory = path.join(home,'inventory.json');
+  await fs.writeFile(inventory,JSON.stringify({observedAt:new Date().toISOString(),providers:[
+    {name:'editor',skills:[{skill:'ship',dir:path.join(root,'ship')}],expected:['ship','snapshot'],requiredModels:['offline']}
+  ]}));
+  const pack = path.join(home, '.agents/packs/addyosmani/skills');
+  for (let i = 0; i < 15; i++) {
+    await fs.mkdir(path.join(pack, 'demo' + i), { recursive: true });
+    await fs.writeFile(path.join(pack, 'demo' + i, 'SKILL.md'), 'demo');
+  }
+  const reported = cli('doctor','--full','--offline','--inventory',inventory);
+  assert.match(reported.output,/more pack link issues/);
+  assert.match(reported.output,/pstack checkout absent/);
+  assert.match(reported.output,/editor: missing snapshot/);
+  assert.match(reported.output,/editor: model unavailable offline/);
+  for (const args of [['--full','--project'],['--inventory',inventory],['--full','--inventory'],['--full','--full']]) {
+    assert.match(cli('doctor',...args).output,/usage: vskills doctor/);
+  }
+});
+
+test('runtime snapshots verify plugin content and distinguish duplicate names', async t => {
+  const {inspectInventory} = await import('../src/commands/full-doctor.js');
+  const {cli,home,root} = await fixture(t);
+  assert.equal(cli('init').status,0);
+  const dir = path.join(root,'ship');
+  const plugin = path.join(home,'copy');
+  await fs.cp(dir,plugin,{recursive:true});
+  const provider = {name:'plugin',expected:['ship'],skills:[{skill:'ship',dir:plugin}],models:['m'],requiredModels:['m']};
+  const catalogue = new Map([['ship',{dir}]]);
+  const check = () => inspectInventory({observedAt:new Date().toISOString(),providers:[provider]},catalogue);
+  assert.deepEqual((await check()).issues,[]);
+  await fs.appendFile(path.join(plugin,'SKILL.md'),'stale');
+  provider.skills.push({skill:'ship',dir});
+  assert.deepEqual((await check()).issues,['plugin: stale copy of ship','plugin: duplicate ship']);
+  await assert.rejects(inspectInventory({},catalogue),/observedAt/);
+});

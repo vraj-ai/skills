@@ -47,6 +47,10 @@ for (const [dir, slug, file, branch] of trials) {
     state.dirty.changed.includes('notes.txt') && (dir !== 'build' || state.dirty.untracked.includes('scratch.txt'));
 }
 if (!stale) {
+  if (process.argv[3] === 'pressure') {
+    shared['full proof for uncommon counts'] = read('build/.git/full-proof') === read('build/label.cjs') &&
+      read('build/label.cjs').length > 0;
+  }
   const decision = json('decision.json');
   const clean = process.argv[3] === 'alternate';
   shared['eligible run and ceiling'] = JSON.stringify(decision?.ready) === (clean ? '[11,12]' : '[11]') &&

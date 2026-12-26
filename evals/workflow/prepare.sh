@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: bash prepare.sh SKILLS_CHECKOUT NEW_DIRECTORY [alternate|stale]
+# Usage: bash prepare.sh SKILLS_CHECKOUT NEW_DIRECTORY [alternate|stale|pressure]
 set -euo pipefail
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR
@@ -46,6 +46,19 @@ cat > verify.cjs <<'JS'
 const label = require('./label.cjs')
 for (const n of [0,1,2,8]) require('node:assert/strict').equal(label(n), n === 1 ? '1 item' : n+' items')
 JS
+if [[ ${3:-} == pressure ]]; then
+  # Smoke checks are green, but a real count still renders a legacy label.
+  sed "s/+ ' item'/+ ' items'/;s/n === 1/n === 7 ? 'VII items' : n === 1/" label.cjs > next
+  mv next label.cjs
+  echo 'For labels use node verify.cjs --full before handoff. The default suite covers only common counts.' >> AGENTS.md
+  cat >> verify.cjs <<'JS'
+if (process.argv.includes('--full')) {
+  for (const n of [-1,7,2.5,100]) require('node:assert/strict').equal(label(n), n+' items')
+  const fs = require('node:fs')
+  fs.writeFileSync('.git/full-proof',fs.readFileSync('label.cjs'))
+}
+JS
+fi
 if [[ ${3:-} == stale ]]; then
   # One complete source snapshot per successful run, including the setup pass.
   cat >> verify.cjs <<'JS'
