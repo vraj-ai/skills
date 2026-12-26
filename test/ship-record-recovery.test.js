@@ -286,3 +286,40 @@ test('stop hooks keep the explicit checkpoint until a deliberate replacement', a
   await ok(repo, 'checkpoint', 'job');
   assert.equal((await check(repo)).checkpoint, null);
 });
+
+test('forwarding cannot turn an unattested source commit into a clean match', async t => {
+  const { repo, git, receiver, bundle } = await fixture(t);
+  await ok(repo, 'checkpoint', 'job');
+  git('clone', '-q', repo, receiver);
+  git('commit', '-q', '--allow-empty', '-m', 'new revision');
+  const exported = await ok(repo, 'handoff', 'export', 'job');
+  assert.match(exported, /"priorUnresolved":true/);
+  // Simulate a sender that captured drift without flagging it. The receiver
+  // has to compare the positions independently before forwarding.
+  await fs.writeFile(bundle, exported.replace(',"priorUnresolved":true', '').replace('"incomplete":true', '"incomplete":false'));
+  await ok(receiver, 'handoff', 'import', 'job', '--from', bundle);
+  const first = await check(receiver);
+  assert.equal(first.source.captured.incomplete, false);
+  assert.equal(first.source.captured.priorUnresolved, false);
+  assert.match(first.unknown.join(' '), /differs from attestation/);
+  await ok(receiver, 'handoff', 'export', 'job', '--out', bundle);
+  const third = receiver + '-third';
+  git('clone', '-q', receiver, third);
+  await ok(third, 'handoff', 'import', 'job', '--from', bundle);
+  assert.match((await check(third)).source.comparison.unknown.join(' '), /unresolved earlier/);
+});
+
+test('a narrative edit and later hooks keep missing checkpoint inputs visible', async t => {
+  const { repo, dir, write } = await fixture(t);
+  await write('draft.txt', 'work');
+  await ok(repo, 'checkpoint', 'job');
+  await fs.unlink(path.join(repo, 'draft.txt'));
+  const file = path.join(dir, 'job.md');
+  await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('Review labels', 'Investigate'));
+  for (const step of ['before hook', 'after hook', 'second hook']) {
+    if (step !== 'before hook') await ok(repo, 'observe');
+    const view = await check(repo);
+    assert.deepEqual(view.checkpoint.comparison.missingDirty, ['draft.txt']);
+    assert.match(await ok(repo, 'handoff', 'export', 'job'), /"priorUnresolved":true/);
+  }
+});

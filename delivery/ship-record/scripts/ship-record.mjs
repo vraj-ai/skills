@@ -311,6 +311,18 @@ function readObservation(dir, slug) {
   }
 }
 
+function samePosition(capture, reference) {
+  return Boolean(reference.head && capture.head?.startsWith(reference.head) && capture.branch === reference.branch);
+}
+
+// Next and verdicts can change without a new checkpoint. Keep the last explicit
+// baseline as historical evidence for this objective, never as a fresh observation.
+function previousCheckpoint(observation, slug, record) {
+  const saved = observation?.explicit ? observation : observation?.checkpoint;
+  return saved?.slug === slug && saved.taskId === recordId(record.task ?? '') &&
+    validCapture(saved) ? saved : null;
+}
+
 function evidence(dir, slug, text, record, observation) {
   const unknown = [];
   let source = null;
@@ -324,24 +336,22 @@ function evidence(dir, slug, text, record, observation) {
   }
   const bound = observation?.slug === slug && observation.recordId === recordId(text) && validCapture(observation);
   if (observation && !bound) unknown.push('local observation belongs to a different or unverified record');
-  const saved = bound && observation.checkpoint;
-  const checkpoint = saved && saved.slug === slug && saved.recordId === observation.recordId &&
-    validCapture(saved) ? saved : null;
-  if (saved && !checkpoint) unknown.push('unverified checkpoint');
+  const checkpoint = bound && observation.explicit ? null : previousCheckpoint(observation, slug, record);
+  if (observation?.checkpoint && !checkpoint) unknown.push('unverified checkpoint');
+  if (source && !samePosition(source.captured, source.attested)) unknown.push('source capture differs from attestation');
   return { unknown, source, bound, checkpoint };
 }
 
 function recoveryView(dir, slug, text, record, problems, observation, state) {
   const { unknown, source, bound, checkpoint } = evidence(dir, slug, text, record, observation);
-  if (!source && !bound) unknown.push('no linked observation');
+  if (!source && !bound && !checkpoint) unknown.push('no linked observation');
   const current = position([...pathsOf(source?.captured), ...pathsOf(checkpoint), ...pathsOf(bound && observation)]);
-  const headMatches = state === 'current' && current.branch === record.branch;
+  const headMatches = state === 'current' && samePosition(current, record);
   if (current.incomplete) unknown.push('current capture incomplete or excluded inputs');
   if (bound && (record.branch !== observation.branch || !observation.head?.startsWith(record.head))) {
     unknown.push('local observation differs from attestation');
   }
-  if (source && (source.attested.branch !== source.captured.branch ||
-      !source.captured.head?.startsWith(source.attested.head))) unknown.push('source capture differs from attestation');
+  if (checkpoint && !samePosition(current, checkpoint)) unknown.push('checkpoint differs from current position');
   if (source && (!source.captured.head || !git(['rev-parse', '--verify', '--quiet', `${source.captured.head}^{commit}`]))) {
     unknown.push('source commit unavailable in this repository');
   }
@@ -388,15 +398,13 @@ function observeCommand(argv, explicit = false) {
   }
   const { text } = readRecord(dir, slug);
   const here = position();
-  const capture = { slug, recordId: recordId(text), ...here };
+  const { record } = parseRecord(text);
+  const capture = { slug, recordId: recordId(text), taskId: recordId(record.task ?? ''), ...here };
   // A stop hook must not silently certify edits made after the last checkpoint.
   if (explicit) capture.explicit = true;
   else {
-    const prior = readObservation(dir, slug);
-    const saved = prior?.explicit ? prior : prior?.checkpoint;
-    if (saved?.slug === slug && saved.recordId === capture.recordId && validCapture(saved)) {
-      capture.checkpoint = saved;
-    }
+    const saved = previousCheckpoint(readObservation(dir, slug), slug, record);
+    if (saved) capture.checkpoint = saved;
   }
   writeAtomic(observedPath(dir, slug), `${JSON.stringify(capture, null, 2)}\n`);
   console.log(`${slug}  observed  branch=${here.branch}  head=${here.head.slice(0, 12)}  dirty=${here.dirty.changed.length + here.dirty.untracked.length}  pushed=${here.pushed}`);
@@ -535,13 +543,15 @@ function handoffCommand(argv) {
   if (action === 'export') {
     const { text } = readRecord(dir, slug);
     const observation = readObservation(dir, slug);
-    const { source, bound, unknown, checkpoint } = evidence(dir, slug, text, parseRecord(text).record, observation);
+    const { record } = parseRecord(text);
+    const { source, bound, unknown, checkpoint } = evidence(dir, slug, text, record, observation);
     const here = position();
     // A clean intermediate receiver cannot certify that the original edits
     // arrived. Carry the warning forward without disclosing earlier paths.
     const previous = [source?.captured, checkpoint, bound && observation].filter(Boolean);
-    if (unknown.length || previous.some(saved => Object.entries(compare(saved, here))
-      .some(([kind, paths]) => kind !== 'newDirty' && paths.length))) {
+    const unresolved = saved => !samePosition(here, saved) || Object.entries(compare(saved, here))
+      .some(([kind, paths]) => kind !== 'newDirty' && paths.length);
+    if (unknown.length || !samePosition(here, record) || previous.some(unresolved)) {
       here.priorUnresolved = true;
       here.incomplete = true;
     }

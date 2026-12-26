@@ -71,7 +71,7 @@ Copy `batch` and job `id` from the plan. Record the **observed** revision,
 family, model, provider, effort, host and grader. Collect the following fields.
 
 - `events` comes from the [external collector](actions.md). Set `captured`
-  only after confirming the full trace. Independently compare refs, index,
+  only after confirming the full trace. A confirmed empty array is valid for a no-tool reply. A missing trace never qualifies. Independently compare refs, index,
   working files and receipts with the frozen state through the final action.
   Record the private grade location in `evidence`. Require the correct surface,
   current inputs and a receipt after the final edit even for restored bytes.

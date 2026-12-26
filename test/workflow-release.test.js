@@ -82,3 +82,19 @@ test('foreign, duplicate and edited trials fail closed, cap stops even partial b
   assert.equal(result.totals.baseline.feesPerCompletion, 2);
   assert.equal(result.pairs, 0);
 });
+
+test('a verified no-tool clarification pairs with an equally correct stop after a read', () => {
+  const rows = trials();
+  for (const row of rows) {
+    row.outcome = 'justified-stop';
+    if (row.revision === 'new') row.events = [];
+  }
+  const result = report(frozen, rows);
+  assert.equal(result.pairs, 24);
+  assert.equal(result.totals.candidate.correct, 24);
+  assert.equal(result.totals.candidate.actions.commands, 0);
+  assert.equal(result.pairedCompletions, 0);
+  rows[1].captured = false;
+  delete rows[3].events;
+  assert.equal(report(frozen, rows).pairs, 22);
+});

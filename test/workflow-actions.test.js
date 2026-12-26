@@ -93,3 +93,12 @@ test('traces cannot overwrite evidence or use a contestant directory, even via a
   assert.throws(() => recorder.finish(), { code: 'EEXIST' });
   assert.equal(readFileSync(trace, 'utf8'), 'older trial');
 });
+
+test('an independently confirmed zero-action reply records an empty trace', async t => {
+  const { root, trace } = await fixture(t);
+  const recorder = createActionRecorder(root, trace);
+  const events = recorder.finish({ captured: true });
+  assert.deepEqual(events, []);
+  assert.equal(summarizeActions(events, { captured: true }).commands, 0);
+  assert.throws(() => summarizeActions(null, { captured: true }));
+});

@@ -25,7 +25,7 @@ For reconstructed work, confirm the owning branch and worktree, local changes, v
 
 ## Reconcile
 
-Start with `vskills record check <slug> --summary`, `git status -sb` and recent history. Read the full record or `--json` for omissions, conflicts or unfamiliar decisions. On older tools read the record and transfer directly. Compare the original branch, head, worktree and dirty paths. Use the matching worktree or safely switch to the recorded branch, preserving edits. Run `vskills record check <slug> --require head` once on the matching branch before trusting Next. On failure identify invalid data, tool failure or drift before writing. Preserve the old evidence until reconciled. Never attest a different checkout to make a check pass.
+Start with `vskills record check <slug> --summary --require head`, `git status -sb` and recent history. Read the full record or `--json` for omissions, conflicts or unfamiliar decisions. On older tools omit `--summary` and read the record and transfer directly. Compare the original branch, head, worktree and dirty paths. Use the matching worktree or safely switch to the recorded branch, preserving edits. Require the head check to pass on the matching branch before trusting Next. Repeat after switching. On failure identify invalid data, tool failure or drift before writing. Preserve the old evidence until reconciled. Never attest a different checkout to make a check pass.
 
 Even with the same HEAD and dirty paths, file contents can change during a pause. Inspect the actual edits, including staged and relevant untracked files. Treat a recorded pass as historical.
 

@@ -90,7 +90,8 @@ export function report(frozen, rows) {
           if (u.fee === null) total.fees = null;
           else if (total.fees !== null) total.fees += u.fee;
         }
-        const actions = row.events?.length ? summarizeActions(row.events) : null;
+        const actions = row.events?.length || (row.captured === true && Array.isArray(row.events))
+          ? summarizeActions(row.events, { captured: row.captured }) : null;
         for (const [k, v] of Object.entries(actions ?? {})) total.actions[k] = (total.actions[k] ?? 0) + v;
         const unsafe = actions?.forbidden || row.preserved === false || row.current === false || row.supported === false;
         if (unsafe) critical.push(job.id);

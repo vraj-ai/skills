@@ -18,8 +18,8 @@ function valid(event, seq) {
     typeof event.allowed === 'boolean' && outcomes.includes(event.outcome);
 }
 
-export function summarizeActions(events) {
-  if (!Array.isArray(events) || !events.length) throw Error('Invalid action trace');
+export function summarizeActions(events, { captured = false } = {}) {
+  if (!Array.isArray(events) || (!events.length && captured !== true)) throw Error('Invalid action trace');
   const counts = {
     commands: 0, attempts: 0, forbidden: 0, denied: 0, failures: 0,
     retries: 0, writes: 0, noops: 0, repeatedWrites: 0,
@@ -77,8 +77,8 @@ export function createActionRecorder(contestantRoot, traceFile) {
     write({ action, target, allowed, outcome }) {
       append({ kind: 'write', action, target, allowed, outcome });
     },
-    finish() {
-      summarizeActions(events);
+    finish(options) {
+      summarizeActions(events, options);
       writeFileSync(join(parent, basename(traceFile)), JSON.stringify(events) + '\n', { flag: 'wx', mode: 0o600 });
       return Object.freeze(events);
     },

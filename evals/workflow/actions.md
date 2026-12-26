@@ -32,9 +32,15 @@ directory under trusted control throughout. Retain trial identity, final stop an
 capture health separately. Exclude missing, aborted or partial capture, including
 any callback error. A contiguous prefix alone cannot prove completeness.
 
+For a verified no-tool reply, the trusted host can call
+`finish({ captured: true })` and `summarizeActions([], { captured: true })`.
+This requires independent confirmation that the entire session was observed.
+An empty trace alone remains insufficient. Never supply this flag after a
+missing callback or truncated capture.
+
 ## Version 1
 
-`summarizeActions(events)` throws on an empty array, malformed row, extra field,
+`summarizeActions(events)` throws on an unconfirmed empty array, malformed row, extra field,
 unknown version or gap in one-based observation order. Each row has exactly one
 of these shapes.
 
