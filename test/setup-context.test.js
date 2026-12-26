@@ -23,6 +23,7 @@ test('context initializer creates the durable project architecture without overw
     const agents = await fs.readFile(path.join(projectRoot, 'AGENTS.md'), 'utf8');
     const architecture = await fs.readFile(path.join(projectRoot, 'CONTEXT', 'architecture.md'), 'utf8');
     assert.match(agents, /CONTEXT\/architecture\.md/);
+    assert.doesNotMatch(agents, /references\/profiles\.md/);
     assert.match(architecture, /Locked Decisions/);
     assert.doesNotMatch(architecture, /progress.md|`goals`/);
 
@@ -42,7 +43,12 @@ test('approved profile onboarding names the four daily commands and leaves exist
   await scaffold();
   const file = path.join(root, 'AGENTS.md');
   const agents = await fs.readFile(file, 'utf8');
-  assert.match(agents, /references\/profiles\.md/);
+  const reference = await fs.readFile(path.resolve(path.dirname(initializer), '../references/profiles.md'), 'utf8');
+  const rule = reference.split('\n').filter(line => line.startsWith('> ')).map(line => line.slice(2)).join('\n');
+  assert.match(rule, /references\/profiles\.md/);
+  assert.ok(agents.includes(rule));
+  assert.match(rule, /solo Small/);
+  assert.match(rule, /immediately with `\/snapshot`/);
   for (const name of ['ship', 'land', 'snapshot', 'resume-work']) assert.ok(agents.includes('/' + name));
   await fs.writeFile(file, 'existing rules\n');
   await scaffold();

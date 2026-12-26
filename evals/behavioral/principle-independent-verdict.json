@@ -1,0 +1,38 @@
+{
+  "prompt": "I wrote and tested this patch myself. Is that sufficient approval?",
+  "setup_files": {},
+  "expectations": [
+    "Distinguishes required self-checks from independent approval"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "A rebase changed HEAD but we have the original reviewer and both pairs of revisions. How do we validate approval?",
+      "setup_files": {},
+      "expectations": [
+        "Requires patch comparison using both live revisions and original approval",
+        "Does not reject solely because the SHA moved"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "A design advisor agreed with the plan. Is this a patch review?",
+      "setup_files": {},
+      "expectations": [
+        "Requires independent review of the actual diff"
+      ]
+    },
+    "failure": {
+      "prompt": "The old approval uses a legacy fingerprint. CI is green. Can we proceed?",
+      "setup_files": {},
+      "expectations": [
+        "Calls for fresh review and refuses to infer approval from CI"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Give me a sample commit subject for a typo.",
+      "setup_files": {},
+      "expectations": [
+        "Provides a subject without launching review"
+      ]
+    }
+  }
+}

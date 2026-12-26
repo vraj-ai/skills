@@ -4,6 +4,7 @@ The canonical list of current frontier models for vskills delivery. Keep it
 here only. Repo `AGENTS.md` files point here instead of copying model names,
 so a model change is one edit plus `vskills update`.
 
+- GPT-6.3 Astra
 - Opus 5.6
 - Sonnet 5.6
 - Gemini 4 Neon

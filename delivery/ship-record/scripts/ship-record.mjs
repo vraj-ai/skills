@@ -130,13 +130,14 @@ function writeAtomic(file, text) {
 }
 
 function parseOptions(args) {
-  const options = {};
+  const options = Object.create(null);
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (!arg.startsWith('--')) throw new VerdictError(`unexpected argument "${arg}"`, 2);
     const key = arg.slice(2);
     const value = args[i + 1];
-    if (value === undefined || value.startsWith('--')) {
+    if (Object.hasOwn(options, key)) throw new VerdictError(`duplicate --${key}`, 2);
+    if (!value || value.startsWith('--')) {
       throw new VerdictError(`--${key} needs a value`, 2);
     }
     options[key] = value;
@@ -439,6 +440,10 @@ function handoffCommand(argv) {
   const { slug, file } = recordPath(dir, rawSlug);
   if (!slug) throw new VerdictError('a record name is required for handoff', 2);
   const options = parseOptions(argv.slice(2));
+  const allowed = action === 'export' ? 'out' : 'from';
+  for (const key of Object.keys(options)) {
+    if (key !== allowed) throw new VerdictError(`unexpected handoff option --${key}`, 2);
+  }
 
   if (action === 'export') {
     const { text } = readRecord(dir, slug);
@@ -470,6 +475,10 @@ function handoffCommand(argv) {
     const match = bundle.match(/^```markdown\r?\n([\s\S]*)\r?\n```\s*$/m);
     if (!match) throw new VerdictError('the handoff has no fenced record block', 1);
     const imported = match[1];
+    const secrets = scanForSecrets(imported);
+    if (secrets.length) {
+      throw new VerdictError(`refusing to import: the record looks like it contains ${secrets.join(', ')}`, 4);
+    }
     const { problems } = parseRecord(imported);
     if (problems.length > 0) {
       throw new VerdictError(`the handoff record is invalid: ${problems.join('; ')}`, 1);

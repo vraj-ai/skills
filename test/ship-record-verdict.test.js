@@ -293,3 +293,25 @@ test('the template gets one verdict table and adjacent agent tables stay intact'
     await cleanup(repo);
   }
 });
+
+test('a copied patch fingerprint cannot validate unrelated reviewed revisions', async t => {
+  const { repo, dir, git } = await makeRepo();
+  t.after(() => cleanup(repo));
+  const add = by => run(repo, 'verdict', 'add', 'job', '--pr', '7', '--by', by, '--at', 'feat', '--base', 'main');
+  assert.equal((await add('human:Lee')).code, 0);
+  const file = path.join(dir, 'job.md');
+  const original = await fs.readFile(file, 'utf8');
+  const head = git('rev-parse', 'feat');
+  const base = git('rev-parse', 'main');
+  await fs.writeFile(path.join(repo, 'other.txt'), 'a different patch');
+  git('add', 'other.txt');
+  git('commit', '-qm', 'different patch');
+  const other = git('rev-parse', 'HEAD');
+  for (const replacement of [other, base, '0'.repeat(40), 'HEAD']) {
+    await fs.writeFile(file, original.replace(head, replacement));
+    const check = await run(repo, 'verdict', 'check', 'job', '--pr', '7', '--head', head, '--base', base);
+    assert.equal(check.code, 3, check.stdout);
+    assert.match(check.stdout, /verdict=unverified/);
+  }
+  assert.equal((await add('agent:Lee|other')).code, 2);
+});

@@ -10,10 +10,12 @@ if (roots.length > 1 || roots[0]?.startsWith('-') || args.length - roots.length 
 }
 const projectRoot = path.resolve(roots[0] ?? process.cwd());
 const profileRule = args.includes('--profiles') ? `
-On each new request, use the task profiles in ship-record's
-\`references/profiles.md\`. Classify once and honor the user's choice before
-starting. Answer direct questions inline. Use \`/ship\` for delivery, \`/land\`
-for PR readiness, \`/snapshot\` to pause and \`/resume-work\` to continue.
+Classify each new request once with ship-record's \`references/profiles.md\`.
+Answer direct questions inline. Use \`/ship\` for delivery and \`/land\` for PR
+readiness. Honor the current task choice across both. A solo Small fix may
+skip planning and the record through single-PR readiness. Save unfinished
+work immediately with \`/snapshot\`. Use \`/resume-work\` to reconcile before
+continuing. Saved preferences and handoffs never grant permission.
 ` : '';
 
 const agentsTemplate = `# Agent Instructions

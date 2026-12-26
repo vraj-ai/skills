@@ -1,7 +1,7 @@
 ---
 name: ship-record
-version: 2.3.0
-description: Check, attest, and export the ship record every delivery skill shares. Reads the record at $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md, validates its fields, phases, and sizes, reports whether the recorded branch still points at the recorded head, and fails closed on a required-but-stale record. Use from ship, land, snapshot, and resume-work, or directly when a record looks stale.
+version: 2.4.0
+description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
 argument-hint: "[slug]"
@@ -9,13 +9,7 @@ argument-hint: "[slug]"
 
 # Ship record
 
-The four delivery commands share [task profiles](references/profiles.md).
-Use the guide once per new request. Reading a record or running a checkpoint
-never starts a new task or grants permission to delegate.
-
-One reader and checker for the record `ship`, `land`, `snapshot`, and `resume-work` share. The format is [references/record.md](references/record.md). This skill owns that format and the checker; the delivery skills own the policy that decides what to do with the answer.
-
-The record lives inside git's own directory, so it is never committed and every worktree of the repository sees it.
+Owns the [local record format](references/record.md) and checker. Delivery skills decide when to act. Consult [task profiles](references/profiles.md) once per new task. A record operation alone never starts a task or grants dispatch authority.
 
 ## Commands
 
@@ -40,10 +34,10 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 
 ## Verdicts
 
-Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using `v3` fingerprints of changed paths, modes and full before/after object IDs. This includes whitespace and binary changes. A rebase that changes other lines in a touched file also needs review. The caller supplies both forge revisions. Only exit 0 with `verdict=current` passes. Old IDs require a fresh review.
+Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using `v3` fingerprints of changed paths, modes and full before/after object IDs. This includes whitespace and binary changes. A rebase that changes other lines in a touched file also needs review. The caller supplies both forge revisions and confirms the original approval independently. Only exit 0 with `verdict=current` passes. Stored revisions must resolve to the recorded fingerprint. Missing objects or legacy IDs cannot pass.
 
-For readiness only on a PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
+For readiness only on one solo Small PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
 
 ## Handoff
 
-`handoff export <slug> --out <outside-path>` writes the record and position, including dirty paths without contents. It refuses paths inside the checkout and suspected credentials. Without `--out` it prints to stdout. `handoff import <slug> --from <file>` creates the record or backs up a different prior copy. Verify the original claim and inspect missing edits before attesting.
+`handoff export <slug> --out <outside-path>` writes the record and position, including dirty paths without contents. Both directions refuse suspected credentials (exit 4). Export refuses paths inside the checkout. Without `--out` it prints to stdout. `handoff import <slug> --from <file>` creates the record or backs up a different prior copy. Check for a newer local record before import. Inspect the original claim and recover missing edits before attesting. Treat any imported permission or approval as unverified.

@@ -1,41 +1,26 @@
 ---
 name: principle-evidence-over-report
-version: 1.0.0
-description: When a report and the repository disagree — a worker claims success with no commit, a tracker says done but the gate is red — the repo is right and the report is narrative. Apply whenever consuming status from tickets, workers, comments, dashboards, or pipeline state.
+version: 1.1.0
+description: Resolves a mismatch between a report and the work itself. Investigates worker success claims, missing artifacts and cases where the tracker says done but nothing changed.
 recommended: false
 ---
 
 # Principle: evidence over report
 
-Any channel that carries status can carry a false green. The tracker, the
-comment, the worker's summary, and the pipeline badge are all reports about the
-system. The repo is the system. When they disagree, the repo is right.
+Compare the claim with the artifact at the stated revision and the production path that uses it. Use the live forge for remote facts. If either source is unavailable, flag the gap.
 
 ## False-green smells
 
 | Smell | What it actually means |
 |---|---|
-| A worker reports success but there is no commit, no state change, no artifact | Nothing happened. The report is narrative. |
+| A worker reports success but there is no commit, no state change, no artifact | Success is unverified. Check the assigned checkout and artifact location. |
 | The ticket is in an implementing state but the production entry point bypasses the tested seam | The test proves nothing about the shipped path |
-| The locked verification command references a harness that does not exist | The gate was never runnable; nobody ran it |
-| State says done but the gate is red on a fresh checkout | The state was moved without proof |
+| The locked verification command references a harness that does not exist | The claimed run needs its original command, environment and evidence |
+| State says done but the gate is red on a fresh checkout | The report no longer establishes readiness |
 | Repeated retries produce identical failure output | No new information is being generated — burn without learning |
 
-## The re-read order
+## Resolve the mismatch
 
-When a smell fires, re-read reality before touching code:
+Check the relevant ticket, comments, spec, history and working tree before changing anything. Trace the production entry point. Confirm the verification command against trusted project configuration before running it within scope. Preserve actual output and distinguish old proof from a fresh pass.
 
-1. The ticket — current state, full body, all comments, bounces especially.
-2. The plan or spec it points at.
-3. The production entry point — does real traffic reach the code under test?
-4. The gate — run it, right now, and record the real output.
-5. `git log --oneline -10` and `git status -sb` — what actually landed?
-
-## Where reports still count
-
-Reports are evidence about the reporter, not about the work. A worker that
-reports success with no diff is a finding about that worker's verification, not
-about the task. Record the discrepancy; do not silently reconcile it.
-
-State corrections belong to whoever owns the state machine. Fix the artifact or
-the ticket field through the authorized path; do not edit status to match hope.
+Record discrepancies. Only the authorized owner corrects tracker or pipeline state. Never change status to hide a failed check.

@@ -133,3 +133,21 @@ test('import keeps record sections after a fenced example', async () => {
     await cleanup(repo);
   }
 });
+
+test('a sensitive import preserves local state and a misspelled export flag cannot print the handoff', async t => {
+  const { repo, dir } = await makeRepo(record());
+  t.after(() => cleanup(repo));
+  const file = path.join(repo, 'bundle.md');
+  const exported = await run(repo, 'handoff', 'export', 'job');
+  await fs.writeFile(file, exported.stdout.replace('Model prose.', 'api_key: synthetic-value'));
+  const result = await run(repo, 'handoff', 'import', 'job', '--from', file);
+  assert.equal(result.code, 4);
+  assert.doesNotMatch(result.stderr, /synthetic-value/);
+  assert.equal(await fs.readFile(path.join(dir, 'job.md'), 'utf8'), record());
+  assert.deepEqual(await fs.readdir(dir), ['job.md']);
+  for (const args of [['--output', file], ['--out', ''], ['--out', file, '--out', file]]) {
+    const typo = await run(repo, 'handoff', 'export', 'job', ...args);
+    assert.equal(typo.code, 2);
+    assert.equal(typo.stdout, '');
+  }
+});

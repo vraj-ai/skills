@@ -55,3 +55,47 @@ test('behavioral grading requires successful execution and one valid result per 
   assert.equal(grade([{ ...first, pass: false }, ...rest]).status, 1);
   assert.equal(grade(grades.reverse()).status, 0);
 });
+
+const workflow = ['setup-vskills', 'ship', 'land', 'ship-record', 'snapshot', 'resume-work',
+  'principle-bounded-repair', 'principle-evidence-over-report', 'principle-independent-verdict'];
+
+test('workflow cases cover decisions, failures and look-alikes without launching agents', async () => {
+  const { cases } = JSON.parse(await readFile(new URL('../evals/routing/cases.json', import.meta.url), 'utf8'));
+  for (const skill of workflow) {
+    const routes = cases.filter(c => c.expect === skill);
+    assert.ok(routes.some(c => c.kind !== 'negative') && routes.some(c => c.kind === 'negative'), skill);
+    const plan = run(['--behavioral', skill, '--case', 'all', '--dry-run'],
+      { ...process.env, VSKILLS_EVAL_AGENT_CMD: 'must-not-launch' });
+    assert.equal(plan.status, 0, plan.stderr);
+    const ids = [...plan.stdout.matchAll(/^behavioral eval: [^/]+\/(.+)$/gm)].map(m => m[1]);
+    for (const id of ['typical', 'complex', 'ambiguous', 'failure', 'non-trigger']) assert.ok(ids.includes(id), skill + '/' + id);
+  }
+  for (const args of [['--case', 'all'], ['--behavioral', 'ship', '--case', 'typo'],
+    ['--behavioral', 'ship', '--case=complex'], ['--behavioral', 'ship', '--case'],
+    ['--behavioral', 'ship', '--dryrun']]) {
+    const result = run([...args, '--dry-run']);
+    assert.notEqual(result.status, 0);
+  }
+});
+
+test('the ship trial includes its dependencies, runs in a disposable repo and starts red', async t => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eval-fixture-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const result = run(['--behavioral', 'ship'], {
+    ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, GIT_DIR: path.join(tmp, 'caller.git'),
+    VSKILLS_EVAL_AGENT_CMD: 'node -e process.exit(1)',
+  });
+  assert.match(result.stderr, /agent failed/);
+  const cwd = path.join(path.dirname(result.stdout.match(/^transcript: (.+)$/m)[1]), 'work');
+  const git = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' });
+  assert.equal(git.status, 0);
+  assert.equal(git.stdout, '');
+  for (const file of ['ship/references/t3.md', 'land/references/stack.md', 'ship-record/scripts/ship-record.mjs']) {
+    assert.ok((await readFile(path.join(cwd, '.skills', file))).length);
+  }
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const red = spawnSync(process.execPath, ['--test', 'test/ls.test.js'], { cwd, env, encoding: 'utf8' });
+  assert.equal(red.status, 1);
+  assert.match(red.stdout, /ERR_ASSERTION/);
+});
