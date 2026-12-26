@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir, writeSkill } from './helpers.js';
+import { cleanup, fixtureEnv, makeTmpDir, writeSkill } from './helpers.js';
 
 const bin = fileURLToPath(new URL('../bin/vskills.js', import.meta.url));
 
@@ -13,10 +13,10 @@ test('doctor --project finds a verifier the checkout is missing', async (t) => {
   t.after(() => cleanup(root));
   const repo = path.join(root, 'repo');
   await fs.mkdir(repo);
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8', env: fixtureEnv() }).trim();
   const doctor = (cwd = repo, env = {}) => {
     const { status, stdout, stderr } = spawnSync(process.execPath, [bin, 'doctor', '--project'], {
-      cwd, encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, ...env },
+      cwd, encoding: 'utf8', env: { ...fixtureEnv(), HOME: root, USERPROFILE: root, ...env },
     });
     return { status, stdout, stderr };
   };
@@ -41,6 +41,17 @@ test('doctor --project finds a verifier the checkout is missing', async (t) => {
   const nested = path.join(repo, 'nested');
   await fs.mkdir(nested);
   assert.equal(doctor(nested).status, 0, 'an uncommitted skill counts from any subdirectory');
+  // Project discovery is independent of the personal skill installation.
+  const config = path.join(root, '.agents', 'skills', '.vskills-config.json');
+  await fs.mkdir(path.dirname(config), { recursive: true });
+  for (const contents of ['[]', '"broken"', '{']) {
+    await fs.writeFile(config, contents);
+    const found = doctor(nested);
+    assert.equal(found.status, 0, found.stderr);
+    assert.match(found.stdout, /verify-app in this checkout/);
+    assert.equal(await fs.readFile(config, 'utf8'), contents);
+  }
+
   git('add', '.');
   git('commit', '-q', '-m', 'verifier');
   git('switch', '-q', 'main');

@@ -22,3 +22,7 @@ GitHub Issues on `vraj-ai/skills` via `gh`. This repo does not commit `docs/` or
 ## Authority
 
 Do not merge, force-push `main`, or commit secrets. Open ready-to-review PRs. Opening a PR is the delivery.
+
+## Reassess updates
+
+After workflow changes apply `.cursor/skills/critique-vskills`. Keep the previous rubric weights fixed. Include new and known routing misses, proof of the changed behavior and the tradeoff accepted in the PR. Run paid or delegated comparisons only within the user's scope. A green CI result cannot award an editorial score.

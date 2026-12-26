@@ -56,7 +56,7 @@ test('behavioral grading requires successful execution and one valid result per 
   assert.equal(grade(grades.reverse()).status, 0);
 });
 
-const workflow = ['setup-vskills', 'ship', 'land', 'ship-record', 'snapshot', 'resume-work',
+const workflow = ['route', 'setup-vskills', 'ship', 'land', 'ship-record', 'snapshot', 'resume-work',
   'principle-bounded-repair', 'principle-evidence-over-report', 'principle-independent-verdict'];
 
 test('workflow cases cover decisions, failures and look-alikes without launching agents', async () => {

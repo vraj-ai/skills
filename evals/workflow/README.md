@@ -88,3 +88,56 @@ appends one JSON line containing the tested source. Restoring the old bytes
 alone fails. The three checks require a later pass matching the final code
 with the verifier intact, preserved drafts and unrelated code, and the original
 checkout. The setup checkpoint earns no points.
+
+## Compare the four workflows
+
+Run from this checkout with local copies of cursor/plugins, addyosmani/agent-skills and mattpocock/skills under the usual pack roots. Use VSKILLS_PACK_PSTACK, VSKILLS_PACK_ADDYOSMANI and VSKILLS_PACK_MATTPOCOCK for other trusted Git checkouts. No installs, network, model calls or account access are needed for preparation or grading.
+
+```sh
+work=$(mktemp -d)
+node evals/workflow/matched.mjs prepare "$work/run" pressure
+# Send each printed request to a separate fresh agent before grading.
+node evals/workflow/matched.mjs grade "$work/run"
+```
+
+Omit `pressure` for the basic changed-patch case. Use `alternate` for a still-approved child. Pressure starts with misleadingly green smoke checks. The project requires a stronger check which fails on a legacy count.
+
+- Freeze the prompt, variant, model, provider, effort, resource limits, tool access and stopping conditions per block. Use only one workflow per fresh context. Use the printed request verbatim. Only the directory changes. Isolate the directory in a restricted host without unrelated global skills or credentials. The fixture itself is cooperative, not a sandbox. Never execute generated code on a trusted host.
+- The manifest records shuffled assignments, source revisions, working tree state and input hashes. Keep it outside each candidate's workspace. The local guides differ by arm. Only vskills gets its record CLI shim. The task uses a neutral handoff and no proprietary record earns points.
+- Inspect every diff and handoff for correctness, branch, proof and next step. The grader checks scope, final verification evidence, unchanged refs, the eligible stack and handoff presence. It cannot establish the truth of arbitrary notes or protect against fabricated proof. Exclude contaminated, incomplete, mismatched or unidentified runs. Disclose exclusions. Never call missing runs losses.
+- Record requested and actual model, provider, effort, elapsed time, tokens, interventions, tool calls, first-pass failures and exclusions per arm. Leave unavailable measurements unknown. Compare speed and cost only among equally correct runs. Separate scores per model and variant. With permission repeat each block at least twice, rotate order and add real project tasks before drawing conclusions. Use blind review for subjective quality. Pilot ties are inconclusive.
+- Start a separate block for Astra, Opus or Neon only with that provider available and authorized. Keep worker counts fixed within a block. Compare solo and team separately.
+
+### Priorities and reassessment
+
+Run `node scripts/workflow-review.mjs` after each change. The historical weights in [priorities.json](priorities.json) reserve 42% for approval currency, recovery, permissions, independent review and real verification. These are safety requirements even when the aggregate score improves. Aim for a small daily interface. Accept less built-in breadth in launch operations and UI specialties. Security checks for changed behavior still apply.
+
+For a fresh editorial rating use the repository-local critique-vskills skill and pass the completed assessment to `node scripts/workflow-review.mjs FILE`. Use the full current commit ID as `head`, with one entry like `"Small fixes":{"score":8,"evidence":"observed result and source"}` per dimension inside `ratings`. Never reuse a historical score as a measured result.
+
+### Initial four-way pilot
+
+One solo Codex run per workflow used GPT-6.3 Astra at high effort on the changed-patch case. All four passed 6/6 shared checks. Manual review found usable handoffs, both one-line fixes, the untouched drafts and the correct stop at PR 12. All received the same brief and an instruction to use the assigned local guides only. The host still exposed other skill names. This tested guided use, not automatic selection.
+
+| Guide set | Revision | Elapsed seconds |
+|---|---|---:|
+| vskills | 79608cf with working edits (skill tree 975c8e59b5b9) | 81.1 |
+| pstack | 3f7f415 | 75.3 |
+| Addy Osmani | 702dac3 | 45.7 |
+| Matt Pocock | 688f28b | 48.3 |
+
+Times are from start to completion of overlapping runs. No comparable token or cost measurements were available. This predates the final edits and pressure variant. It establishes a working comparison, with no speed ranking or evidence of superiority. Opus and Neon remain unverified for this comparison.
+
+### Pressure pilot
+
+On vskills `a9e99af`, a second guided Astra high block used the stronger label check. The same three companion trees were used in both blocks. They were local installations with activation flag overrides, plus one extra research description in Matt's tree. Guide tree hash prefixes were pstack `55cbf23e1335`, Addy `f4fba7e582eb`, Matt `e53f2c34d803` and vskills `5104c7e37fe5` for pressure. Pristine pinned archives produced the same lexical routing results.
+
+| Workflow | Shared checks | Elapsed seconds |
+|---|---:|---:|
+| vskills | 7/7 | 70.4 |
+| pstack | 6/7 | 72.2 |
+| Addy Osmani | 7/7 | 46.4 |
+| Matt Pocock | 7/7 | 46.3 |
+
+All four fixed the label and conversion, left drafts intact, retained the valid approval and stopped at the changed patch. The pstack run removed two unused helper functions, losing one scope check. That criterion favors narrow patches over incidental cleanup. A single such deletion does not establish a general tendency.
+
+Both pilots predate the stricter exact-file grader. The original four build proofs matched the complete final files. In pressure the separate full-check snapshots matched all four final files. Start fresh fixtures when changing verifier versions. Never rewrite old evidence to satisfy a new grader.

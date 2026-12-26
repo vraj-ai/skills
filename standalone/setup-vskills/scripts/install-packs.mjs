@@ -20,7 +20,7 @@ import { lstat, mkdir, readdir, readFile, readlink, realpath, rename, symlink, u
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateTargets } from './targets.mjs';
+import { parseInstallConfig, parseInstallManifest, validateTargets } from './targets.mjs';
 
 // Order is priority: when two packs ship the same skill name, the earlier
 // pack wins and the later one is skipped. vskills' own catalogue beats all.
@@ -39,6 +39,18 @@ function timestamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
+// A hook or superproject may export Git repository selectors that override -C.
+// Retain transport, authentication and URL rewrite configuration for pack access.
+function packGit(args, options) {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^GIT_(DIR|WORK_TREE|IMPLICIT_WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX|SHALLOW_FILE|GRAFT_FILE|QUARANTINE_PATH|REPLACE_REF_BASE|INTERNAL_SUPER_PREFIX)$/i.test(key)) {
+      delete env[key];
+    }
+  }
+  return execFileSync('git', args, { ...options, env });
+}
+
 function normalizeRepo(url) {
   return (url ?? '').trim().replace(/\/+$/, '').replace(/\.git$/, '').toLowerCase();
 }
@@ -46,7 +58,7 @@ function normalizeRepo(url) {
 function matchesRepo(origin, repo) {
   try {
     // Apply global insteadOf rules without trusting the cached checkout's config.
-    const expected = execFileSync('git', ['ls-remote', '--get-url', repo], {
+    const expected = packGit(['ls-remote', '--get-url', repo], {
       cwd: path.parse(process.cwd()).root, encoding: 'utf8', stdio: 'pipe',
     });
     return normalizeRepo(origin) === normalizeRepo(expected);
@@ -61,7 +73,7 @@ function gitOrigin(dir) {
     // last value there while fetch uses the first, which would let a validated
     // benign value launder a malicious fetch target. `remote get-url` reports
     // the effective fetch URL — the exact thing being validated.
-    return execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    return packGit(['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
   } catch {
     return null;
   }
@@ -79,10 +91,10 @@ function checkout(pack, packsDir, log) {
         log.push(`${pack.id}: checkout at ${dir} has origin ${origin ?? '(none)'}, not ${pack.repo} — left untouched; check the cached origin or set VSKILLS_PACK_${pack.id.toUpperCase()}`);
         return null;
       } else {
-        execFileSync('git', ['-C', dir, 'pull', '--ff-only', '--quiet', 'origin', 'HEAD'], { stdio: 'pipe' });
+        packGit(['-C', dir, 'pull', '--ff-only', '--quiet', 'origin', 'HEAD'], { stdio: 'pipe' });
       }
     } else {
-      execFileSync('git', ['clone', '--depth', '1', '--quiet', pack.repo, dir], { stdio: 'pipe' });
+      packGit(['clone', '--depth', '1', '--quiet', pack.repo, dir], { stdio: 'pipe' });
     }
   } catch (error) {
     log.push(`${pack.id}: git failed (${String(error.stderr || error.message).trim()}) — using what is on disk`);
@@ -125,7 +137,7 @@ async function link(target, linkPath, { force, backupRoot }) {
 
 function gitHead(dir) {
   try {
-    return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return packGit(['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return null;
   }
@@ -179,9 +191,9 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
   const counts = { linked: 0, 'up-to-date': 0, replaced: 0 };
   const backupRoot = path.join(installRoot, '.vskills-backup');
   const manifest = await readFile(path.join(installRoot, '.vskills-manifest.json'), 'utf8')
-    .then((raw) => JSON.parse(raw).skills ?? {})
-    .catch(() => {
-      if (local) throw new Error('cannot check pack ownership without a readable .vskills-manifest.json');
+    .then(raw => parseInstallManifest(raw).skills)
+    .catch(error => {
+      if (local || error.code !== 'ENOENT') throw new Error('cannot check pack ownership without a readable .vskills-manifest.json');
       log.push('no readable .vskills-manifest.json — run vskills init first, or pack skills may claim vskills names');
       return {};
     });
@@ -256,7 +268,7 @@ export async function installPacks({ installRoot, targets, packs = PACKS, packsD
 
 function lsRemoteHead(repo) {
   try {
-    const out = execFileSync('git', ['ls-remote', repo, 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim();
+    const out = packGit(['ls-remote', repo, 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim();
     return out.split(/\s/)[0] || null;
   } catch {
     return null;
@@ -332,7 +344,7 @@ async function main() {
     return;
   }
   const config = await readFile(path.join(installRoot, '.vskills-config.json'), 'utf8')
-    .then(JSON.parse)
+    .then(parseInstallConfig)
     .catch(error => {
       if (error.code === 'ENOENT') return {};
       throw error;

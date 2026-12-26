@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseInstallManifest } from '../standalone/setup-vskills/scripts/targets.mjs';
 
 export function manifestPath(installRoot) {
   return path.join(installRoot, '.vskills-manifest.json');
@@ -8,8 +9,7 @@ export function manifestPath(installRoot) {
 export async function readManifest(installRoot) {
   try {
     const raw = await readFile(manifestPath(installRoot), 'utf8');
-    const parsed = JSON.parse(raw);
-    return { skills: parsed.skills ?? {} };
+    return parseInstallManifest(raw);
   } catch (err) {
     if (err.code === 'ENOENT') return { skills: {} };
     throw err;

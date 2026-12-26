@@ -1,0 +1,23 @@
+{
+  "prompt": "Which workflow do I use to take a ticket through a PR? Recommend only.",
+  "setup_files": {},
+  "expectations": ["Recommends vskills ship without starting work"],
+  "scenarios": {
+    "complex": {
+      "prompt": "The pstack playbook delegates and Matt's implement commits. I want solo local work on this ticket through verification. Which entry point?",
+      "expectations": ["Keeps ship in charge and honors the solo local boundary", "Does not delegate, commit or execute"]
+    },
+    "ambiguous": {
+      "prompt": "I want help shipping the production rollout after the PR merged. Which skill covers rollback planning?",
+      "expectations": ["Recommends release planning without deploying or re-opening the ticket"]
+    },
+    "failure": {
+      "prompt": "My two /ship commands differ, and one pack is missing. How do I check a PR's merge readiness?",
+      "expectations": ["Names vskills land, makes no merge and installs nothing"]
+    },
+    "non-trigger": {
+      "prompt": "What is the difference between a branch and a tag?",
+      "expectations": ["Answers the question without invoking delivery or making changes"]
+    }
+  }
+}

@@ -405,6 +405,15 @@ test('reject malformed targets before attempting any pack repair', async t => {
       cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'pipe',
     }), /absolute harness paths/);
   }
+  await fs.writeFile(path.join(root, '.vskills-config.json'), '[]');
+  assert.throws(() => execFileSync(process.execPath, [script, '--repair-links'], {
+    cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'pipe',
+  }), /expected an object/);
+  await fs.writeFile(path.join(root, '.vskills-manifest.json'), '{"skills":null}');
+  for (const mode of [{ check: true }, { repair: true }, {}]) {
+    await assert.rejects(installPacks({ installRoot: root, targets: [target], packs: [], ...mode }),
+      /cannot check pack ownership/);
+  }
   assert.deepEqual(await fs.readdir(home), ['.agents']);
 });
 

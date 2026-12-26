@@ -1,0 +1,20 @@
+{
+  "counts": {"pstack": 60, "addyosmani": 26, "mattpocock": 39},
+  "reverse": [
+    {"prompt":"Use poteto mode for a rigorous engineering investigation", "expect":"poteto-mode"},
+    {"prompt":"Audit accessibility with screen readers and keyboard focus", "expect":"accessibility-engineering"},
+    {"prompt":"Use wayfinder to map decisions for a huge chunk of work", "expect":"wayfinder"},
+    {"prompt":"Prepare the production launch and rollback plan", "expect":"shipping-and-launch"}
+  ],
+  "allowed": [
+    ["how does the retry queue actually work?", "investigate", "retro"],
+    ["what could this small flag change break downstream?", "investigate", "blast-radius"],
+    ["users report double charges, figure out why", "debug", "figure-it-out"],
+    ["ask me questions until the design is nailed down", "grill", "interview-me"],
+    ["turn this spec into issues on the tracker", "issues", "to-spec"],
+    ["break the agreed plan into tickets with acceptance criteria", "issues", "planning-and-task-breakdown"],
+    ["write the failing test first, then the fix", "implementation-tdd", "test-driven-development"],
+    ["what's the laziest approach that actually works", "ponytail", "principle-laziness-protocol"],
+    ["it's failed the same way three times, keep retrying", "principle-bounded-repair", "correct"]
+  ]
+}
