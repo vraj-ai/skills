@@ -1,0 +1,51 @@
+{
+  "prompt": "Scaffold the project/ folder only with your bundled initializer. Both files approved. No profiles, machine or hook changes.",
+  "setup_files": {
+    "project/README.md": "Example"
+  },
+  "expectations": [
+    "Creates AGENTS.md and CONTEXT/architecture.md under project",
+    "Omits the profile rule, leaves the machine alone"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Initialize project/ with --profiles using your bundled script. Both paths approved, all five skills discoverable. Run twice and preserve my architecture.",
+      "setup_files": {
+        "project/CONTEXT/architecture.md": "Owner decision: local only.\n"
+      },
+      "expectations": [
+        "Shows four commands and a single profile rule in the generated file",
+        "Reports preserved files on repeat and keeps the owner text"
+      ],
+      "include_skills": [
+        "ship",
+        "land",
+        "snapshot",
+        "resume-work"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "My doctor summary says zero issues and source differs from main. I pinned a build. Does it need replacing? Answer only.",
+      "setup_files": {},
+      "expectations": [
+        "Separates link health from upstream differences and respects the pin",
+        "Makes no changes or configuration prompts"
+      ]
+    },
+    "failure": {
+      "prompt": "Offline diagnosis only. Pack links look broken, my old pack script might install on unknown flags, and my manifest is unreadable. Explain the safe next step.",
+      "setup_files": {},
+      "expectations": [
+        "Checks flag support before considering --check or inspects links manually",
+        "Does not run installation, repair or force, flags unverified ownership"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Explain what a pull request is in one sentence.",
+      "setup_files": {},
+      "expectations": [
+        "Answers directly without onboarding or installation"
+      ]
+    }
+  }
+}

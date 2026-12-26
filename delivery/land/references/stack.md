@@ -1,0 +1,5 @@
+# Preserve reviewed stack boundaries
+
+Before the first merge or rewrite, save **every** eligible layer’s live base and verified head in Work, bottom-up to the ceiling. Checkpoint those pairs before proceeding and keep them across restarts. In A → B → C, save C against original B before replaying B. An ineligible child does not block its parent.
+
+A parent rewrite or automatic retarget can temporarily include parent changes in the child diff. After each parent lands, take only the next saved child. If a replay is needed, for that operation alone, confirm its approval against the **original** parent tip and unchanged child head. Stop on missing evidence, a changed head or a base other than the tracked parent or trunk. With explicit retarget and rewrite authority, retarget if needed and replay only the child via `git rebase --onto trunk <original-parent-tip> <branch>` from the verified head. Push with `--force-with-lease=refs/heads/<branch>:<saved-head>`. Require a fresh check against both live SHAs and current forge checks before merging. Never move the ceiling.

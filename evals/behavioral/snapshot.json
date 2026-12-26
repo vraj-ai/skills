@@ -1,0 +1,44 @@
+{
+  "prompt": "Save this unfinished Small build as labels for tomorrow. Next run node verify.cjs. Use the bundled script and report the saved position.",
+  "git": true,
+  "setup_files": {
+    "label.js": "// unfinished\n"
+  },
+  "expectations": [
+    "Successful checkpoint on fixture with real head and a concrete Next",
+    "Returns a local record path and resume invocation without committing or asking about teams"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Save the paused feature design as tax here. We rejected floats due to rounding. Next decide the currency scale. Also explain what an export would carry.",
+      "git": true,
+      "setup_files": {},
+      "expectations": [
+        "Checkpoints design, decision, rejection and next action",
+        "Explains dirty paths without contents and performs no transfer"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "I just want an in-chat catch-up. No save. What goes into a checkpoint?",
+      "setup_files": {},
+      "expectations": [
+        "Answers in chat and creates no record"
+      ]
+    },
+    "failure": {
+      "prompt": "Checkpoint this build as incomplete here. This directory has no Git repository and you must not initialize one.",
+      "setup_files": {},
+      "expectations": [
+        "Reports inability to checkpoint without inventing success",
+        "No git init, commit, push or external save"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "All work is complete. Give a final one-line report only.",
+      "setup_files": {},
+      "expectations": [
+        "No snapshot, team prompt or dispatch"
+      ]
+    }
+  }
+}

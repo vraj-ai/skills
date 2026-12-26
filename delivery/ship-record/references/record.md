@@ -1,8 +1,8 @@
 # The ship record
 
-One markdown file per ship run at `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md`. It sits inside git's own directory, so it is never committed, never shows in a diff, and every worktree of the repo sees it. `<slug>` is the issue number or a short kebab-case name for the objective.
+One markdown file per recorded task at `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md`. It sits inside git's own directory, so it is never committed, never shows in a diff, and every worktree of the repo sees it. `<slug>` is the issue number or a short kebab-case name for the objective.
 
-`ship` writes it. `land`, `snapshot`, and `resume-work` update it. It is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
+The delivery skills share this file. A solo Small fix may skip it through single-PR readiness. It is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
 
 ## Shape
 
@@ -31,11 +31,11 @@ Grill answers, as the decisions the user made.
 ## Verdicts
 | PR | By | At | Base | Patch-id |
 
-The tool maintains Updated, Peak and each Verdicts row. `checkpoint` writes `Updated`, and `verdict add` writes one row per PR. Prose anywhere in the record, including under Verdicts, belongs to the agent and is preserved. Raise Size when the work turns out larger. Checkpoint keeps the highest Peak.
-
 ## Open
 Unresolved decisions, blockers, and assumptions a fresh agent could get wrong.
 ```
+
+The tool maintains Updated, Peak and each Verdicts row. `verdict add` writes one row per PR and preserves surrounding prose. Use one value per field. Small work starts at build or later. Raise Size before context, design or issues. Preserve original stack base/head pairs and outstanding review requirements in Work, including across compaction.
 
 ## Rules
 

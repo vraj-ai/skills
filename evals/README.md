@@ -33,18 +33,32 @@ node scripts/run-evals.mjs --min-rank1 90   # relax the pass floor
 
 # tier 3 — spends tokens, runs on demand only
 node scripts/run-evals.mjs --behavioral ship --dry-run   # print the plan
-node scripts/run-evals.mjs --behavioral ship             # run + grade
+node scripts/run-evals.mjs --behavioral ship             # run + grade the primary case
+node scripts/run-evals.mjs --behavioral land --case complex --dry-run
+node scripts/run-evals.mjs --behavioral snapshot --case all --dry-run
 ```
 
-Tier 3 materializes `evals/behavioral/<skill>.json`: the skill's own SKILL.md
-is prepended to the agent prompt (without it the run measures a generic agent,
-not an agent following the skill), `setup_files` are written into a temp
-workdir, the prompt goes to the agent command (`VSKILLS_EVAL_AGENT_CMD`,
-default `claude -p`), and a grader call (`VSKILLS_EVAL_GRADER_CMD`, default
-same) judges the transcript against each expectation and returns JSON. The run
-prints PASS/FAIL per expectation and exits non-zero when any fail. The
-transcript is kept for review; grade it by hand when no grader harness is
-configured.
+Tier 3 keeps the original single-case default. `--case all` selects the primary
+case and every named scenario in fresh directories, stopping at the first
+failure. Omit `--dry-run` only for an authorized live run. Each case uses one
+agent and one grader call. Set `VSKILLS_EVAL_AGENT_CMD` (default `claude -p`)
+and `VSKILLS_EVAL_GRADER_CMD` (default same) to trusted wrappers accepting a
+final prompt argument. Use absolute executable paths or commands on PATH.
+The grader runs in a separate directory and must return one JSON result per
+expectation with a boolean grade and evidence.
+
+Each agent receives the skill before the task and can open its own files
+and declared dependencies under `.skills/`. A scenario can list additional catalogue names in `include_skills` for coexistence tests. The transcript sits beside the trial’s `work/` directory so it cannot dirty a checkpoint.
+`"git": true` seeds a disposable Git repository on branch `fixture`. These
+are cooperative fixtures, not a sandbox. Use a restricted host without
+production data or write access. Inspect the transcript, git state and
+artifacts before accepting a grade. A dry run validates case plans only.
+
+For a comparison, fix the model, effort, host and prompt across revisions.
+Record the requested and observed model separately, failures, missing tools
+and artifact checks. Report unavailable runs as unverified. A prompted
+non-trigger tests restraint after loading. It cannot prove host discovery.
+Use the [workflow trial](workflow/README.md) for artifact-level checks.
 
 ## Writing cases
 
@@ -54,11 +68,9 @@ the way the description is phrased. A case that parrots the description tests
 nothing. Negative cases (`"kind": "negative"`) name a skill that must NOT rank
 top-1; use them for prompts that sit between two skills.
 
-Behavioral cases live in `evals/behavioral/<skill>.json` with `prompt`,
+Behavioral cases live in `evals/behavioral/<skill>.json`. The primary case and each optional `scenarios` entry (complex, ambiguous, failure, non-trigger) have `prompt`,
 `setup_files`, and `expectations[]`. Expectations are checkable claims about
 the run ("opened a PR", "ran the verification command before editing"), not
 vibes ("was thorough"). Pressure cases — time pressure, sunk cost, authority
 pressure — are how discipline skills get verified; a skill that only holds when
 nothing argues against it is prose, not a gate.
-
-For matched delivery runs with real Git fixtures and a simulated forge, use the [workflow trial](workflow/README.md).

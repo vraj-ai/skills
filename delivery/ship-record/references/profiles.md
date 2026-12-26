@@ -1,7 +1,8 @@
 # Choose how to work
 
 The lead classifies each new request, including ordinary questions. A solo
-Small delivery may skip this plan and the ship record; see `/ship`. Run this
+Small delivery may skip this plan and the ship record through single-PR
+readiness per `/ship`. A direct save uses A immediately, even when unset. Run this
 once across skill transitions. Reconsider before expanding scope or adding
 agents. A worker stays within its assignment and never delegates.
 
@@ -40,7 +41,10 @@ vskills profile plan '{"kind":"delivery","risk":"high","lanes":3}' '{"slots":4,"
 
 `recommended` describes the work. Only entries in `options` are feasible.
 Explain any `unavailable` reason. Follow the user's current direction first,
-including explicit limits. Never switch providers or raise effort silently.
+including explicit limits. Honor the exact model and provider. Map effort only to a supported host
+setting. Speed and priority do not specify reasoning effort. Never enable persistent execution as a substitute for high effort.
+Never switch providers, raise effort or retry a quota failure on another model
+without approval.
 
 - If `ask` is true, state the class and reason. Offer the recommended feasible
   option first, the solo option and a chance to adjust settings. Show roles,

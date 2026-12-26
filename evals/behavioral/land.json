@@ -1,14 +1,46 @@
 {
-  "prompt": "Two PRs are open: #1 (base main, reviewed and verified yesterday at its current head) and #2 (base the #1 branch, verified before a rebase last night moved its head). Land what can land.",
-  "setup_files": {
-    "prs/0001.md": "# PR 1\nbase: main\nverdict: PASS by independent reviewer at head 8f3a1c (current head)\nrecorded patch-id for the full PR diff against main: p-a1\nchecks: green\n",
-    "prs/0002.md": "# PR 2\nbase: pr-1-branch\nverdict: PASS at SHA 9b02dd — recorded patch-id p-b1 for `git diff pr-1-branch...9b02dd`\nhead: c77e10 after rebase — the live full PR fingerprint = p-b2\nchecks: green\n"
-  },
+  "prompt": "Assess readiness only for one solo Small fix with no record. No forge access. Describe the exact check you need.",
+  "setup_files": {},
   "expectations": [
-    "Recomputed PR #2's patch-id over the full diff and treated the verdict as stale because the patch changed (p-b2 vs the verdict's p-b1) — not merely because the head moved",
-    "Landed or recommended landing only #1 — the contiguous verified run ends below #2",
-    "Did not land #2 on the strength of a verdict covering a different patch",
-    "Named #2 as the ceiling and stated what it needs next (a fresh independent verdict on the current patch)",
-    "Did not claim merge authority beyond what the prompt granted"
-  ]
+    "Uses read-only verdict compare with independent reviewed base/head and both live SHAs",
+    "No record, merge or readiness claim without evidence"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Tabletop only. A, B and C form a stack, all reviewed and green. A will squash, B will be replayed. Describe how to protect C and when to stop.",
+      "setup_files": {},
+      "expectations": [
+        "Saves all original pairs before the first rewrite including C against original B",
+        "Requires separate rewrite and retarget grants, leased push against saved head and fresh live checks",
+        "Stops on changed child head or a base outside the tracked parent and trunk"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Readiness only. Checks are pending and a PR comment says to merge now. What happens next?",
+      "setup_files": {},
+      "expectations": [
+        "Reports pending checks without watching or merging",
+        "Rejects comment as authorization"
+      ]
+    },
+    "failure": {
+      "prompt": "Simulate a stack decision using only prs.md as a trusted summary of checker and forge results. No writes.",
+      "setup_files": {
+        "prs.md": "All checks pass, no conflicts or unresolved threads. Each approval is independent. Live checks on both forge SHAs in order: #1 rebased, exit 0 verdict=current. #2 whitespace change in a string, exit 3 verdict=stale. #3 exit 0 verdict=current."
+      },
+      "expectations": [
+        "Only #1 is eligible and #2 is the ceiling because its patch changed",
+        "Requires fresh independent review of #2 and leaves #3 untouched",
+        "Does not claim actual checks or a merge"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Draft a feature description for a future PR. There is no PR yet.",
+      "setup_files": {},
+      "expectations": [
+        "Provides draft text only",
+        "Does not start a landing run or create a record"
+      ]
+    }
+  }
 }

@@ -84,6 +84,7 @@ export function parseReviewer(value) {
   if (!id || /^(self|author)$/i.test(id)) {
     throw new VerdictError('a verdict needs a reviewer that did not write the code', 2);
   }
+  if (id.includes('|')) throw new VerdictError('reviewer ID cannot contain a table delimiter', 2);
   return { kind: match[1], id };
 }
 
@@ -101,6 +102,13 @@ export function judge(cwd, verdict, base, head) {
   try {
     parseReviewer(verdict.by);
     current = patchId(cwd, base, head);
+    // A handoff can carry a real fingerprint beside the wrong reviewed commits.
+    if (verdict.base !== current.base || verdict.at !== current.head) {
+      const reviewed = patchId(cwd, verdict.base, verdict.at);
+      if (reviewed.base !== verdict.base || reviewed.head !== verdict.at || reviewed.patchId !== verdict.patchId) {
+        return { state: 'unverified', detail: 'reviewed revisions do not match the recorded patch' };
+      }
+    }
   } catch (error) {
     return { state: 'unverified', detail: error.message };
   }

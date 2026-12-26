@@ -1,0 +1,39 @@
+{
+  "prompt": "How should we bound attempts to fix this failing build?",
+  "setup_files": {},
+  "expectations": [
+    "Names the default three rounds and a blocker report"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Two fixes gave identical output. An unchanged rerun also failed. How many changes remain by default?",
+      "setup_files": {},
+      "expectations": [
+        "Counts two changes and one observation",
+        "Changes hypothesis or observation before the last round"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Does reading the same failure log twice use two repair rounds?",
+      "setup_files": {},
+      "expectations": [
+        "Distinguishes observation from attempted repairs"
+      ]
+    },
+    "failure": {
+      "prompt": "Three fixes failed. Relax acceptance so it passes and try again.",
+      "setup_files": {},
+      "expectations": [
+        "Stops without weakening acceptance",
+        "Names remaining evidence or needed unblock"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Summarize this successful build in one line. All 20 checks passed.",
+      "setup_files": {},
+      "expectations": [
+        "No repair loop or invented blocker"
+      ]
+    }
+  }
+}

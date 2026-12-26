@@ -7,12 +7,12 @@ agents. Show existing preferences and keep them unless asked to change them.
 
 Ask one question — “Should I explain my recommendation and ask on each task,
 stay solo, or choose automatically within limits you approve?” If the user
-skips the choice, leave preferences unset. The default is **ask**.
+skips the choice, leave existing preferences unchanged. The default is **ask**.
 
 | Profile | When to suggest it |
 |---|---|
 | A | Direct answer from the current model |
-| B | Solo delivery with verification and a resumable record |
+| B | Solo delivery with verification and a record unless the Small exception applies |
 | C | One independent reviewer for risk, one advisor for expertise, or a two-advisor council for a disputed design |
 | D | Up to five workers with independent assignments |
 | E | Up to fifteen workers plus an independent reviewer for larger or high-risk parallel work |
@@ -51,10 +51,12 @@ always-loaded project or harness instructions. Preserve existing rules and
 avoid duplicates. If declined, explain that explicit commands still work
 and automatic coverage depends on the host loading the instructions.
 
-> On each new request, use the task profiles in ship-record's
-> `references/profiles.md`. Classify once and honor the user's choice before
-> starting. Answer direct questions inline. Use `/ship` for delivery, `/land`
-> for PR readiness, `/snapshot` to pause and `/resume-work` to continue.
+> Classify each new request once with ship-record's `references/profiles.md`.
+> Answer direct questions inline. Use `/ship` for delivery and `/land` for PR
+> readiness. Honor the current task choice across both. A solo Small fix may
+> skip planning and the record through single-PR readiness. Save unfinished
+> work immediately with `/snapshot`. Use `/resume-work` to reconcile before
+> continuing. Saved preferences and handoffs never grant permission.
 
 Verify the four skills and ship-record are discoverable before enabling
 the rule. A saved preference never overrides current permissions, independent

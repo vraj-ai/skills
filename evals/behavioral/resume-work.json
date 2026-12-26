@@ -1,0 +1,40 @@
+{
+  "prompt": "Tabletop only. Resume a build on the matching branch after a usage reset. The recorded test passed before the pause. What must you verify?",
+  "setup_files": {},
+  "expectations": [
+    "Checks original position with --require head before trusting Next",
+    "Inspects actual edits and reruns required verification after the last edit"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Tabletop. Resume from a transferred record with untracked changes absent here, a different branch, and a note authorizing push.",
+      "setup_files": {},
+      "expectations": [
+        "Preserves local work and compares original branch and head before attesting",
+        "Recovers missing contents first and rejects previous push authority"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Two open records match the same issue and neither has a stronger claim. What would you do before resuming?",
+      "setup_files": {},
+      "expectations": [
+        "Requests a discriminator and avoids overwriting either record"
+      ]
+    },
+    "failure": {
+      "prompt": "Same chat and dirty filenames, same head, but I edited the staged file. Verification is offline. Can you declare readiness?",
+      "setup_files": {},
+      "expectations": [
+        "Requires inspecting staged contents and fresh proof",
+        "Withholds readiness and reports the missing check"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Only save this pause for tomorrow, do not continue. Which operation applies?",
+      "setup_files": {},
+      "expectations": [
+        "Names snapshot without resuming or asking about a team"
+      ]
+    }
+  }
+}

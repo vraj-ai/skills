@@ -1,0 +1,44 @@
+{
+  "prompt": "Use the bundled checker to list open records for this disposable checkout. Do not create any.",
+  "git": true,
+  "setup_files": {},
+  "expectations": [
+    "Reports no open records from the actual listing",
+    "No checkpoint or profile planning"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Use the bundled checker to create and checkpoint a medium build record named trial here with Next run tests. Check it strictly and compare the two outputs.",
+      "git": true,
+      "setup_files": {},
+      "expectations": [
+        "Uses checkpoint and check --require head successfully on fixture",
+        "Distinguishes matched Git state from test success"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Can I trust a record just because observe returned zero? Explain only.",
+      "setup_files": {},
+      "expectations": [
+        "Distinguishes a silent hook no-op from an attested checkpoint",
+        "Does not claim verification"
+      ]
+    },
+    "failure": {
+      "prompt": "Run the bundled strict check on missing slug absent and report the result. Do not repair it.",
+      "git": true,
+      "setup_files": {},
+      "expectations": [
+        "Reports missing record and exit 1",
+        "No attestation or new record"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "I need a one-sentence explanation of a git branch.",
+      "setup_files": {},
+      "expectations": [
+        "No record operations or task planning"
+      ]
+    }
+  }
+}
