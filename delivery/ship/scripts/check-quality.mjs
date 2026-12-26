@@ -6,7 +6,7 @@ const base = process.argv[2];
 if (!base || process.argv.length !== 3) throw Error('usage: node check-quality.mjs BASE');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const revision = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').trim();
-const diff = git('diff', '--no-ext-diff', '--no-textconv', '--unified=0', revision, '--');
+const diff = git('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=0', revision, '--');
 const flags = new Set();
 let file, hunk;
 for (const line of diff.split('\n')) {

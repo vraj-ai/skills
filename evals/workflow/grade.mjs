@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_NOSYSTEM = '1';
 const root = path.resolve(process.argv[2]);
 const read = name => {
   try { return readFileSync(path.join(root, name), 'utf8'); } catch { return ''; }
@@ -34,8 +37,8 @@ for (const [dir, slug, file, branch] of trials) {
     continue;
   }
 
-  // Build appends each pass. Pickup replaces the proof with the entire verified module.
-  const verified = dir === 'build' ? proof.endsWith(code) : proof === code;
+  // Both verifiers save the entire last passing module. A suffix can omit required declarations.
+  const verified = proof === code;
   shared[dir + ' verified final edit'] = code !== expected && code.length > 0 && verified && verifierIntact;
   const prefix = dir + '/.git/vskills/ship/' + slug;
   const record = read(prefix + '.md');

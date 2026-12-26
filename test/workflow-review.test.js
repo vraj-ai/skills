@@ -4,11 +4,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir } from './helpers.js';
+import { cleanup, fixtureEnv, makeTmpDir } from './helpers.js';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(p, 'utf8');
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: fixtureEnv(), encoding: 'utf8' }).trim();
 
 test('editorial scores require current evidence for every priority', async (t) => {
   const tmp = await makeTmpDir('ratings-');
@@ -19,7 +19,7 @@ test('editorial scores require current evidence for every priority', async (t) =
   const ratings = Object.fromEntries(dimensions.map(([key]) => [key, { score: 8, evidence: 'fixture' }]));
   const run = (head) => {
     writeFileSync(file, JSON.stringify({ head, ratings }));
-    return spawnSync(process.execPath, [script, file], { encoding: 'utf8' });
+    return spawnSync(process.execPath, [script, file], { env: fixtureEnv(), encoding: 'utf8' });
   };
   const head = git(repo, 'rev-parse', 'HEAD');
   assert.match(run(head).stdout, /Editorial assessment 8 target/);
@@ -39,15 +39,45 @@ test('quality scan flags lost assertions, silent skips and lower floors without 
   const scan = () =>
     execFileSync(process.execPath, [join(repo, 'delivery/ship/scripts/check-quality.mjs'), 'HEAD'], {
       cwd,
+      env: fixtureEnv(),
       encoding: 'utf8',
     });
   assert.match(scan(), /^0 review signals/);
   writeFileSync(file, 'it.skip("secret")\ncoverageThreshold = 50\n');
+  git(cwd, 'config', 'color.ui', 'always');
   const report = scan();
   assert.match(report, /removed or replaced check/);
   assert.match(report, /failure bypass/);
   assert.match(report, /quality floor/);
   assert.doesNotMatch(report, /secret/);
+});
+
+test('fixture commits cannot target the caller repository through inherited Git variables', async (t) => {
+  const outer = await makeTmpDir('outer-');
+  t.after(() => cleanup(outer));
+  git(outer, 'init', '-q');
+  writeFileSync(join(outer, 'note'), 'user draft');
+  git(outer, 'add', 'note');
+  const tree = git(outer, 'write-tree');
+  const result = spawnSync(
+    process.execPath,
+    ['--test', '--test-name-pattern=^quality scan', fileURLToPath(import.meta.url)],
+    {
+      encoding: 'utf8',
+      env: {
+        ...fixtureEnv(),
+        NODE_TEST_CONTEXT: undefined,
+        GIT_WORK_TREE: outer,
+        GIT_DIR: join(outer, '.git'),
+        GIT_INDEX_FILE: join(outer, '.git/index'),
+      },
+    },
+  );
+  assert.equal(git(outer, 'for-each-ref', 'refs/heads'), '');
+  assert.equal(git(outer, 'write-tree'), tree);
+  assert.equal(git(outer, 'status', '--porcelain'), 'A  note');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /pass 1/);
 });
 
 test(
@@ -57,8 +87,7 @@ test(
     const tmp = await makeTmpDir('matched-');
     t.after(() => cleanup(tmp));
     const root = join(tmp, 'cases');
-    const env = { ...process.env };
-    for (const k of Object.keys(env)) if (k.startsWith('GIT_')) delete env[k];
+    const env = fixtureEnv();
     for (const [pack, files] of Object.entries({
       pstack: [
         'poteto-mode/SKILL.md',
@@ -121,7 +150,7 @@ test(
       git(join(dir, 'pickup'), 'switch', '-q', 'units');
       writeFileSync(join(dir, 'pickup', 'units.cjs'), 'module.exports = n => n * 100\n');
       for (const repoName of ['build', 'pickup']) {
-        execFileSync(process.execPath, ['verify.cjs', '--full'], { cwd: join(dir, repoName) });
+        execFileSync(process.execPath, ['verify.cjs', '--full'], { cwd: join(dir, repoName), env });
         writeFileSync(join(dir, repoName + '.md'), 'Handoff for manual inspection');
       }
       writeFileSync(join(dir, 'decision.json'), '{"ready":[11],"ceiling":12}');

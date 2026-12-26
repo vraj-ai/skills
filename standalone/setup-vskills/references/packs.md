@@ -20,7 +20,7 @@ If Claude Code already uses the pstack plugin, avoid a duplicate install. The pa
 
 ## Full health check
 
-Use `vskills doctor --full` for the catalogue plus all four managed packs. Add `--offline` to suppress remote lookups. Check flag support on older versions. It reports collisions, pack links and revision status. It neither installs nor repairs. An absent pack checkout can have a separate plugin installation. Report these separately. For core-only setups use ordinary doctor.
+Use `vskills doctor --full` for the catalogue plus all four managed packs. Add `--offline` to suppress remote lookups. Check flag support on older versions. It reports collisions, pack links, local checkout edits and revision status. Local changes, including intentional activation overrides, are separate from upstream freshness and fail full diagnostics. Review them before updating. It neither installs nor repairs. An absent pack checkout can have a separate plugin installation. Report these separately. For core-only setups use ordinary doctor.
 
 Use `--inventory FILE` with `--full` to check an explicit local JSON snapshot from native discovery. Capture fresh skill paths and visible model IDs from the harness, with one entry per provider or namespace. Give the required skill and model names independently of what was found. Use the absolute directory containing each SKILL.md. Include only vskills commands and strip namespace prefixes. Example shape:
 

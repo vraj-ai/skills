@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir, writeSkill } from './helpers.js';
+import { cleanup, fixtureEnv, makeTmpDir, writeSkill } from './helpers.js';
 import { writeConfig } from '../src/config.js';
 import { runDoctor } from '../src/commands/doctor.js';
 import { runInit } from '../src/commands/init.js';
@@ -17,7 +17,8 @@ async function fixture(t) {
   const root = path.join(home, '.agents', 'skills');
   function cli(...args) {
     const result = spawnSync(process.execPath, [bin, ...args], {
-      encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home },
+      encoding: 'utf8', env: { ...fixtureEnv(), HOME: home, USERPROFILE: home,
+        VSKILLS_PACK_PSTACK: '', VSKILLS_PACK_ADDYOSMANI: '', VSKILLS_PACK_MATTPOCOCK: '', VSKILLS_PACK_CALDOAI: '' },
     });
     return { status: result.status, output: result.stdout + result.stderr };
   }
@@ -136,4 +137,29 @@ test('runtime snapshots verify plugin content and distinguish duplicate names', 
   provider.skills.push({skill:'ship',dir});
   assert.deepEqual((await check()).issues,['plugin: stale copy of ship','plugin: duplicate ship']);
   await assert.rejects(inspectInventory({},catalogue),/observedAt/);
+});
+
+test('full doctor distinguishes local pack edits from revision freshness offline', async t => {
+  const { cli, home } = await fixture(t);
+  assert.equal(cli('init').status, 0);
+  const dir = path.join(home, '.agents/packs/pstack');
+  const skill = await writeSkill(dir, 'pstack/skills/demo', { name: 'demo' });
+  const git = (...args) => {
+    const r = spawnSync('git', args, { cwd: dir, env: fixtureEnv(), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  git('init', '-q');
+  git('add', '.');
+  git('-c', 'user.name=Test', '-c', 'user.email=local@example.invalid', 'commit', '-qm', 'base');
+  const check = () => cli('doctor', '--full', '--offline').output;
+  assert.match(check(), /pstack [0-9a-f]+ revision upstream-unknown clean/);
+  await fs.appendFile(path.join(skill, 'SKILL.md'), 'changed');
+  assert.match(check(), /pstack: local changes/);
+  git('add', '.');
+  assert.match(check(), /pstack: local changes/);
+  git('-c', 'user.name=Test', '-c', 'user.email=local@example.invalid', 'commit', '-qm', 'update');
+  await fs.writeFile(path.join(skill, 'extra'), 'untracked');
+  assert.match(check(), /pstack: local changes/);
+  assert.match(git('status', '--porcelain'), /[?][?] .*extra/);
 });

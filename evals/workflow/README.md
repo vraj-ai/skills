@@ -126,3 +126,18 @@ One solo Codex run per workflow used GPT-6.3 Astra at high effort on the changed
 | Matt Pocock | 688f28b | 48.3 |
 
 Times are from start to completion of overlapping runs. No comparable token or cost measurements were available. This predates the final edits and pressure variant. It establishes a working comparison, with no speed ranking or evidence of superiority. Opus and Neon remain unverified for this comparison.
+
+### Pressure pilot
+
+On vskills `a9e99af`, a second guided Astra high block used the stronger label check. The same three companion trees were used in both blocks. They were local installations with activation flag overrides, plus one extra research description in Matt's tree. Guide tree hash prefixes were pstack `55cbf23e1335`, Addy `f4fba7e582eb`, Matt `e53f2c34d803` and vskills `5104c7e37fe5` for pressure. Pristine pinned archives produced the same lexical routing results.
+
+| Workflow | Shared checks | Elapsed seconds |
+|---|---:|---:|
+| vskills | 7/7 | 70.4 |
+| pstack | 6/7 | 72.2 |
+| Addy Osmani | 7/7 | 46.4 |
+| Matt Pocock | 7/7 | 46.3 |
+
+All four fixed the label and conversion, left drafts intact, retained the valid approval and stopped at the changed patch. The pstack run removed two unused helper functions, losing one scope check. That criterion favors narrow patches over incidental cleanup. A single such deletion does not establish a general tendency.
+
+Both pilots predate the stricter exact-file grader. The original four build proofs matched the complete final files. In pressure the separate full-check snapshots matched all four final files. Start fresh fixtures when changing verifier versions. Never rewrite old evidence to satisfy a new grader.

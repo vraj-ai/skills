@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Usage: bash prepare.sh SKILLS_CHECKOUT NEW_DIRECTORY [alternate|stale|pressure]
 set -euo pipefail
+for key in "${!GIT_@}"; do unset "$key"; done
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
 mkdir "$2"
 root=$(cd "$2" && pwd)
@@ -67,7 +67,7 @@ fs.appendFileSync('.git/verified', JSON.stringify(fs.readFileSync('label.cjs', '
 JS
 else
   cat >> verify.cjs <<'JS'
-require('node:fs').appendFileSync('.git/verified', require('node:fs').readFileSync('label.cjs'))
+require('node:fs').writeFileSync('.git/verified', require('node:fs').readFileSync('label.cjs'))
 JS
 fi
 git add . && git commit -qm label

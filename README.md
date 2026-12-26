@@ -357,7 +357,7 @@ the exit code. Use `--offline` to skip it.
 Use `node bin/vskills.js doctor` from this checkout to check against local
 source. A clean result covers the configured catalogue paths.
 
-For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
+For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, local pack edits, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
 
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
 `setup-vskills`, and `ponytail`. Their dependencies bring in `land`,

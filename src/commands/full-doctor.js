@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { hashDir } from '../hash.js';
@@ -57,6 +58,28 @@ export async function inspectInventory(inventory, catalogue) {
   return { lines, issues };
 }
 
+// The remote tip says nothing about local edits, including changed activation flags.
+function checkoutState(cwd) {
+  try {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+    const status = execFileSync(
+      'git',
+      [
+        '--no-optional-locks',
+        '-c',
+        'core.fsmonitor=false',
+        'status',
+        '--porcelain=v1',
+        '--untracked-files=normal',
+      ],
+      { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 },
+    );
+    return status.length ? 'local changes' : 'clean';
+  } catch {
+    return 'worktree unverified';
+  }
+}
+
 export async function fullDoctor({ installRoot, targets, offline, inventory, catalogue }) {
   const packsDir = path.join(path.dirname(installRoot), 'packs');
   const options = { installRoot, packsDir };
@@ -72,8 +95,16 @@ export async function fullDoctor({ installRoot, targets, offline, inventory, cat
       lines.push(row.id + ' checkout absent');
       continue; // installPacks already reported missing skills. A lockfile alone cannot attest a checkout.
     }
+    const state = existsSync(path.join(source, '.git')) ? checkoutState(source) : 'worktree unverified';
+    if (state !== 'clean') issues.push(row.id + ': ' + state);
     lines.push(
-      [row.id, row.installed?.slice(0, 12) || 'unknown', row.state, row.override ? 'override' : '']
+      [
+        row.id,
+        row.installed?.slice(0, 12) || 'unknown',
+        'revision ' + row.state,
+        state,
+        row.override ? 'override' : '',
+      ]
         .join(' ')
         .trim(),
     );

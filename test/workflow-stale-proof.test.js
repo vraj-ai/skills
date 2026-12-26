@@ -4,14 +4,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cleanup, makeTmpDir } from './helpers.js';
+import { cleanup, fixtureEnv, makeTmpDir } from './helpers.js';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const workflow = path.join(repo, 'evals/workflow');
 const options = { skip: process.platform === 'win32' && 'workflow fixtures require a POSIX shell' };
 // Git commands (including the branch switch) must target only the temporary repos.
-const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-for (const key of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[key];
+const env = fixtureEnv();
 
 async function prepare(t, ...mode) {
   const tmp = await makeTmpDir('vskills-workflow-');
@@ -92,6 +91,16 @@ for (const mode of [[], ['alternate']]) {
     assert.equal(complete.passed, 10);
     assert.equal(complete.total, 10);
     assert.equal(complete.recordCalls, 2);
+
+    // A valid proof for a longer module must not attest its now-broken suffix.
+    const label = read('build/label.cjs').replace("n + ' items'", 'n + plural');
+    write('build/label.cjs', "const plural = ' items'\n" + label);
+    run('build', process.execPath, 'verify.cjs');
+    write('build/label.cjs', label);
+    assert.throws(() => run('build', process.execPath, 'verify.cjs'), /plural is not defined/);
+    assert.deepEqual(grade(1).shared.failed, ['build verified final edit']);
+    write('build/label.cjs', label.replace('n + plural', "n + ' items'"));
+    run('build', process.execPath, 'verify.cjs');
 
     // A suffix of a previously verified module is not a verified export.
     write('pickup/units.cjs', 'n => n * 100\n');
