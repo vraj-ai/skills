@@ -8,7 +8,7 @@ import { installPacks, packStatus } from '../../standalone/setup-vskills/scripts
 // A user-supplied export from the active harness. Never launch a provider,
 // guess an active plugin from its cache or infer quota from a model list.
 export async function inspectInventory(inventory, catalogue) {
-  const { observedAt, providers } = inventory;
+  const { observedAt, providers } = inventory ?? {};
   if (
     typeof observedAt !== 'string' ||
     !Number.isFinite(Date.parse(observedAt)) ||
@@ -83,17 +83,31 @@ function checkoutState(cwd) {
 export async function fullDoctor({ installRoot, targets, offline, inventory, catalogue }) {
   const packsDir = path.join(path.dirname(installRoot), 'packs');
   const options = { installRoot, packsDir };
-  const { issues: links, counts, log } = await installPacks({ ...options, targets, check: true });
   const issues = [];
-  const lines = [
-    'Companion packs: ' + counts['up-to-date'] + ' links verified, ' + links.length + ' issues',
-    ...log,
-  ];
-  for (const row of await packStatus({ ...options, ...(offline ? { remote: () => null } : {}) })) {
+  const lines = [];
+  let links = [];
+  // Ownership depends on the manifest. Revision and provider checks do not.
+  try {
+    const result = await installPacks({ ...options, targets, check: true });
+    links = result.issues;
+    lines.push(
+      'Companion packs: ' + result.counts['up-to-date'] + ' links verified, ' + links.length + ' issues',
+      ...result.log,
+    );
+  } catch (error) {
+    issues.push('Companion pack links unverified: ' + error.message);
+  }
+
+  const revisions = await packStatus({ ...options, ...(offline ? { remote: () => null } : {}) })
+    .catch(error => {
+      issues.push('Pack revisions unverified: ' + error.message);
+      return [];
+    });
+  for (const row of revisions) {
     const source = process.env['VSKILLS_PACK_' + row.id.toUpperCase()] || path.join(packsDir, row.id);
     if (!existsSync(source)) {
       lines.push(row.id + ' checkout absent');
-      continue; // installPacks already reported missing skills. A lockfile alone cannot attest a checkout.
+      continue; // A lockfile alone cannot attest a checkout.
     }
     const state = existsSync(path.join(source, '.git')) ? checkoutState(source) : 'worktree unverified';
     if (state !== 'clean') issues.push(row.id + ': ' + state);
@@ -113,9 +127,15 @@ export async function fullDoctor({ installRoot, targets, offline, inventory, cat
     }
   }
   if (inventory) {
-    const result = await inspectInventory(JSON.parse(await readFile(inventory, 'utf8')), catalogue);
-    lines.push(...result.lines);
-    issues.push(...result.issues);
+    try {
+      const result = await inspectInventory(JSON.parse(await readFile(inventory, 'utf8')), catalogue);
+      lines.push(...result.lines);
+      issues.push(...result.issues);
+    } catch (error) {
+      // JSON parser errors can include private fragments of the snapshot.
+      const reason = error instanceof SyntaxError ? 'invalid JSON' : error.code || error.message;
+      issues.push('Provider snapshot unverified: ' + reason);
+    }
   } else {
     lines.push(
       'Provider discovery, plugin copies and models unverified. Supply --inventory FILE for a snapshot.',

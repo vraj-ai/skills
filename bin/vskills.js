@@ -184,7 +184,11 @@ async function main(argv) {
     return 1;
   }
 
-  const { targets, selection: storedSelection } = await readConfig(installRoot);
+  const { targets, selection: storedSelection } = await readConfig(installRoot).catch(error => {
+    if (command !== 'doctor' || !rest.includes('--full')) throw error;
+    // Never guess targets from broken configuration. Independent checks can still run.
+    return {};
+  });
 
   if (command === 'init') {
     const assumeYes = rest.includes('--yes') || rest.includes('-y');
@@ -262,12 +266,18 @@ async function main(argv) {
       console.log(text);
       return ok ? 0 : 1;
     }
-    const { issues, summary, skillDirs } = await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection });
+    const unverified = reason => ({ issues: [reason], summary: 'vskills doctor: core unverified' });
+    const { issues, summary, skillDirs } = targets
+      ? await runDoctor({ repoRoot, installRoot, targets, selection: storedSelection }).catch(error => {
+          if (!full) throw error;
+          return unverified(error instanceof SyntaxError ? 'invalid catalogue manifest JSON' : error.code || error.message);
+        })
+      : unverified('unreadable .vskills-config.json');
     for (const issue of issues) console.error(warningLine(issue));
     const offline = flags.includes('--offline');
-    const source = offline
-      ? { state: 'unknown', text: 'source: not compared with main (offline)' }
-      : await checkFreshness({ repoRoot, skillDirs });
+    let source = { state: 'unknown', text: 'source: catalogue selection unverified' };
+    if (offline) source.text = 'source: not compared with main (offline)';
+    else if (skillDirs) source = await checkFreshness({ repoRoot, skillDirs });
     if (source.state === 'differs') {
       console.error(warningLine('this CLI does not match main; install a newer CLI, then run vskills update'));
     }

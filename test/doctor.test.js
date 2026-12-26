@@ -172,3 +172,55 @@ test('full doctor distinguishes local pack edits from revision freshness offline
   assert.match(check(), /pstack: local changes/);
   assert.match(git('status', '--porcelain'), /[?][?] .*extra/);
 });
+
+test('full doctor keeps revisions and provider findings when ownership is unknown', async t => {
+  const { cli, home, root } = await fixture(t);
+  const inventory = path.join(home, 'inventory.json');
+  await fs.writeFile(inventory, JSON.stringify({
+    observedAt: new Date().toISOString(),
+    providers: [{ name: 'editor', expected: ['ship'], skills: [] }],
+  }));
+  const check = () => {
+    const report = cli('doctor', '--full', '--offline', '--inventory', inventory);
+    assert.equal(report.status, 1);
+    assert.match(report.output, /pack links unverified.*manifest/i);
+    assert.match(report.output, /pstack checkout absent/);
+    assert.match(report.output, /editor: missing ship/);
+    assert.doesNotMatch(report.output, /links verified|private-value/);
+  };
+  check();
+  assert.deepEqual(await fs.readdir(home), ['inventory.json']);
+  await fs.mkdir(root, { recursive: true });
+  const manifest = path.join(root, '.vskills-manifest.json');
+  await fs.writeFile(manifest, 'private-value');
+  check();
+  assert.equal(await fs.readFile(manifest, 'utf8'), 'private-value');
+
+  await fs.writeFile(manifest, '{"skills":{}}');
+  await fs.writeFile(path.join(root, '.vskills-config.json'), 'private-value');
+  const report = cli('doctor', '--full', '--offline', '--inventory', inventory);
+  assert.equal(report.status, 1);
+  assert.match(report.output, /core unverified/);
+  assert.match(report.output, /pack links unverified/i);
+  assert.match(report.output, /pstack checkout absent/);
+  assert.match(report.output, /editor: missing ship/);
+  assert.doesNotMatch(report.output, /private-value/);
+});
+
+test('full doctor preserves companion results on inventory read, parse and validation errors', async t => {
+  const { cli, home } = await fixture(t);
+  assert.equal(cli('init').status, 0);
+  const inventory = path.join(home, 'inventory.json');
+  for (const [input, reason] of [[null, /ENOENT/], ['private-value', /invalid JSON/], ['{}', /observedAt/]]) {
+    if (input !== null) await fs.writeFile(inventory, input);
+    const report = cli('doctor', '--full', '--offline', '--inventory', inventory);
+    assert.equal(report.status, 1);
+    assert.match(report.output, /0 issues, source: not compared/);
+    assert.match(report.output, /Companion packs: 0 links verified/);
+    assert.match(report.output, /pstack checkout absent/);
+    assert.match(report.output, /pstack: no matching skills/);
+    assert.match(report.output, /Provider snapshot unverified/);
+    assert.match(report.output, reason);
+    assert.doesNotMatch(report.output, /private-value/);
+  }
+});

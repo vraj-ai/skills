@@ -11,3 +11,5 @@ The fixtures use temporary homes, local pack sources and disposable projects.
 For a manual check, run `node bin/vskills.js doctor` against the intended user installation. A source mismatch is expected before updating a changed skill. Do not repair a real installation as part of the test.
 
 For full diagnostics exercise `doctor --full --offline` in a temporary home. Check that missing checkouts fail, link failures cannot hide provider problems, duplicate and stale copies are identified, and absent discovery remains unverified. Include a snapshot with a missing required model. Confirm no check repairs files or launches a provider.
+
+Repeat full diagnostics without a readable manifest and with a missing or malformed inventory. Each failed section must remain unverified and cause a nonzero exit. The other sections must still report their findings. Keep invalid JSON contents out of the output.
