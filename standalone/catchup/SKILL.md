@@ -1,7 +1,7 @@
 ---
 name: catchup
 version: 1.0.0
-description: Catch me up on an old thread. Summarize this conversation, why we started, decisions, what changed and where we left off. Read-only recap for returning after a long break.
+description: Catch me up on an old thread. Summarize the conversation, original goal, decisions, progress and where we left off. Read-only recap to restore context before you decide whether you can continue later.
 dependencies: []
 recommended: true
 ---

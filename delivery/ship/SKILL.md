@@ -1,7 +1,7 @@
 ---
 name: ship
 version: 5.7.0
-description: Finds the next ready issue or executes a ticket end to end. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
+description: Finds the next ready issue or executes a ticket end to end. Continues an agreed implementation from a thread. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
 argument-hint: "[feature, issue, or task]"
