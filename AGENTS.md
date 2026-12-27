@@ -6,7 +6,7 @@ vskills catalogue and installer for `vraj-ai/skills`. Node >= 18. `npm test` run
 
 - `/ship` owns delivery through a verified, ready-to-review PR. Apply pstack `/poteto-mode` inside complex deliveries. Keep pstack installed separately and out of this repo. `/route` recommends one entry point.
 - Use `/grill` for product questions alone, `/issues` to queue agreed work. Name the relevant `verify-<app>` feature in Verification.
-- `/land` checks PR readiness. Self-merge is off (fleet ADR 0003).
+- `/land` checks PR readiness and merges when the owner asks to land. Unrequested self-merge is off (fleet ADR 0003).
 - `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it. Use pstack `/ketchup` for an in-chat catch-up.
 
 Follow ship-record's `references/profiles.md` for task choices and `references/models.md` for the current roster. A solo Small fix can skip planning and the record through single-PR readiness. Save-only requests proceed immediately. Preferences grant no spend, merge or swarm authority.
@@ -21,7 +21,7 @@ GitHub Issues on `vraj-ai/skills` via `gh`. This repo does not commit `docs/` or
 
 ## Authority
 
-Do not merge, force-push `main`, or commit secrets. Open ready-to-review PRs. Opening a PR is the delivery.
+Do not force-push `main` or commit secrets. Open ready-to-review PRs. Opening a PR is the delivery. When Vraj asks to land a PR or stack, including through `/land`, that request is the merge approval for those PRs. Merge bottom-up once required checks pass, an independent reviewer approves the current patch, and conflicts and review threads are resolved. A readiness check or a handoff from `/ship` stops before merge. Otherwise do not merge.
 
 ## Reassess updates
 

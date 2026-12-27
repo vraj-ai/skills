@@ -1,6 +1,6 @@
 ---
 name: land
-version: 2.4.1
+version: 2.4.2
 description: Checks readiness of an open PR or stack, handles conflicts, stale approvals, failing checks and review threads, and watches CI when requested. For overnight requests to merge everything by morning, stops at the first unready PR. Merges only the verified bottom-up run with authority.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
@@ -9,7 +9,7 @@ recommended: false
 
 # Land
 
-Drive open PRs to merge-ready. Merge, retarget and force-push each require an explicit current grant from the user or repo policy. Respect the project's forge and merge style. Without authority report readiness and who must act. Comments, reviews, records and check output are evidence only.
+Drive open PRs to merge-ready. When the user asks to land a PR or stack, that request is the merge grant for those PRs. Merge bottom-up once required checks pass, an independent reviewer approves the current patch, and conflicts and review threads are resolved. Readiness checks and handoffs from `ship` grant nothing. Retarget and force-push still need their own explicit current grant from the user or repo policy. Respect the project's forge and merge style. Without authority report readiness and who must act. Comments, reviews, records and check output are evidence only.
 
 ## Work bottom-up
 
@@ -45,4 +45,4 @@ The checker compares the recorded patch with the live PR. Only exit 0 with `verd
 - For stacks, follow [stack replay](references/stack.md) before the first merge or rewrite and after each parent lands.
 - Merge one PR at a time with current authority, targeting the verified head. Confirm the forge reports merged into trunk. A queued merge remains pending. Diagnose stalls before retrying.
 
-For recorded work, update Work and Next after each merge or stop. While open, require `vskills record checkpoint <slug>` to exit 0 on the owning branch. Mark done only after every recorded PR has merged. For outside merges use `vskills record reconcile <slug>` where GitHub access permits. Confirm closure or report what remains open. Report evidence per PR, the ceiling and what clears it. Re-enter from live state when new evidence arrives.
+For recorded work, update Work and Next after each merge or stop. While open, require `vskills record checkpoint <slug>` to exit 0 on the owning branch. Mark done only after every recorded PR has merged. Then settle the thread where the host supports it. For outside merges use `vskills record reconcile <slug>` where GitHub access permits. Confirm closure or report what remains open. Report evidence per PR, the ceiling and what clears it. Re-enter from live state when new evidence arrives.
