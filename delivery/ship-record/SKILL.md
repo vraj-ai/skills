@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.5.0
+version: 2.5.1
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false

@@ -1,6 +1,6 @@
 ---
 name: land
-version: 2.5.0
+version: 2.5.1
 description: Checks readiness of an open PR or stack, handles conflicts, stale approvals, failing checks and review threads, and watches CI when requested. For overnight requests to merge everything by morning, stops at the first unready PR. Merges only the verified bottom-up run with authority.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
@@ -27,7 +27,7 @@ Starting at the lowest unmerged PR, evaluate one layer at a time. Only the conti
 
 Only approval from a context that did not write the change counts. Confirm the reviewer and reviewed revisions from the original review. Check the **reviewed** revisions against **both live forge SHAs**. Never infer approval from a green build or a record alone.
 
-For readiness only, run `verdict check` on an existing verdict. Without a stored verdict, compare the original review directly.
+For readiness only, if the stored verdict represents the current independent approval, run `verdict check`. Otherwise run `verdict compare` on the current original approval without writing to the record. If no valid approval exists, stop for review.
 
 ```sh
 vskills record verdict compare --pr <n> --by <agent|bot|human>:<id> --at <reviewed-head> --reviewed-base <reviewed-base> --base <live-base> --head <live-head>

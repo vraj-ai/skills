@@ -82,5 +82,7 @@ test('the Small fast path reaches readiness without a record', async () => {
   assert.match(ship, /readiness[^.]*inline[^.]*no record/i);
   assert.match(land, /readiness only[^.]*single PR[^.]*solo Small[^.]*(?:create none|skip the record)/i);
   assert.match(land, /verdict compare --pr <n>/);
+  assert.match(land, /stored verdict[^.]*current independent approval[^.]*verdict check/i);
+  assert.match(land, /otherwise[^.]*verdict compare[^.]*without writing/i);
   assert.match(land, /merge only[^.]*stored[^.]*`verdict check`/i);
 });

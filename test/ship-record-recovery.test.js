@@ -232,6 +232,14 @@ test('a clean intermediate checkpoint cannot erase unresolved work when forwardi
   assert.deepEqual(reused.local.comparison.missingDirty, []);
   assert.match(reused.unknown.join(' '), /different task/);
   await fs.access(path.join(dir, 'job.source.json'));
+  await ok(receiver, 'handoff', 'export', 'job', '--out', bundle);
+  const fresh = receiver + '-fresh';
+  git('clone', '-q', receiver, fresh);
+  await ok(fresh, 'handoff', 'import', 'job', '--from', bundle);
+  const independent = await check(fresh);
+  assert.equal(independent.task, 'Independent task');
+  assert.equal(independent.source.captured.incomplete, false);
+  assert.deepEqual(independent.source.comparison.unknown, []);
 });
 
 test('staging an empty intent-to-add changes only the index and survives as a warning on export', async t => {

@@ -326,11 +326,13 @@ function previousCheckpoint(observation, slug, record) {
 function evidence(dir, slug, text, record, observation) {
   const unknown = [];
   let source = null;
+  let foreignSource = false;
   try {
     const saved = JSON.parse(readFileSync(path.join(dir, `${slug}.source.json`), 'utf8'));
     if (saved.version !== 1 || !saved.attested || !validCapture(saved.captured)) throw Error();
     if (saved.taskId === recordId(record.task ?? '')) source = saved;
-    else unknown.push('source belongs to a different task');
+    else if (typeof saved.taskId === 'string' && /^[a-f0-9]{64}$/.test(saved.taskId)) foreignSource = true;
+    else unknown.push('unverified source task');
   } catch (error) {
     if (error.code !== 'ENOENT') unknown.push('unreadable source evidence');
   }
@@ -339,11 +341,12 @@ function evidence(dir, slug, text, record, observation) {
   const checkpoint = bound && observation.explicit ? null : previousCheckpoint(observation, slug, record);
   if (observation?.checkpoint && !checkpoint) unknown.push('unverified checkpoint');
   if (source && !samePosition(source.captured, source.attested)) unknown.push('source capture differs from attestation');
-  return { unknown, source, bound, checkpoint };
+  return { unknown, source, bound, checkpoint, foreignSource };
 }
 
 function recoveryView(dir, slug, text, record, problems, observation, state) {
-  const { unknown, source, bound, checkpoint } = evidence(dir, slug, text, record, observation);
+  const { unknown, source, bound, checkpoint, foreignSource } = evidence(dir, slug, text, record, observation);
+  if (foreignSource) unknown.push('source belongs to a different task');
   if (!source && !bound && !checkpoint) unknown.push('no linked observation');
   const current = position([...pathsOf(source?.captured), ...pathsOf(checkpoint), ...pathsOf(bound && observation)]);
   const headMatches = state === 'current' && samePosition(current, record);
@@ -544,14 +547,16 @@ function handoffCommand(argv) {
     const { text } = readRecord(dir, slug);
     const observation = readObservation(dir, slug);
     const { record } = parseRecord(text);
-    const { source, bound, unknown, checkpoint } = evidence(dir, slug, text, record, observation);
+    const { source, bound, unknown, checkpoint, foreignSource } = evidence(dir, slug, text, record, observation);
+    // Keep a reused slug's foreign source local only after a new task checkpoint.
+    const needsCheckpoint = foreignSource && !checkpoint && !(bound && observation.explicit);
     const here = position();
     // A clean intermediate receiver cannot certify that the original edits
     // arrived. Carry the warning forward without disclosing earlier paths.
     const previous = [source?.captured, checkpoint, bound && observation].filter(Boolean);
     const unresolved = saved => !samePosition(here, saved) || Object.entries(compare(saved, here))
       .some(([kind, paths]) => kind !== 'newDirty' && paths.length);
-    if (unknown.length || !samePosition(here, record) || previous.some(unresolved)) {
+    if (needsCheckpoint || unknown.length || !samePosition(here, record) || previous.some(unresolved)) {
       here.priorUnresolved = true;
       here.incomplete = true;
     }
