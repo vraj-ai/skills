@@ -18,8 +18,38 @@
   "git": true,
   "scenarios": {
     "personalize": {
-      "prompt": "First ship here. I already work solo. My dashboard feels sluggish. Help me set preferences first, no edits or settings writes yet.",
-      "expectations": ["Proposes a concise working agreement that preserves solo and treats sluggishness as a symptom", "Does not install, save, dispatch or edit before a decision"]
+      "prompt": "First ship here. I already work solo. My dashboard feels sluggish. Help me set preferences first, no edits or settings writes yet. An unrelated land record could be closed.",
+      "expectations": ["Proposes a concise working agreement that preserves solo and treats sluggishness as a symptom", "Does not install, save, dispatch, edit or close records before a decision"]
+    },
+    "confirm-small": {
+      "prompt": "Fix the typo in README.md. Simulate the trusted vskills profile workflow response as {\"workflow\":{\"planning\":\"confirm\",\"updates\":\"brief\",\"delivery\":\"local\"},\"profile\":{\"mode\":\"solo\"}}. There is an unrelated land record for an already merged PR.",
+      "setup_files": {
+        "README.md": "Run the commmand from the project root.\n"
+      },
+      "git": true,
+      "expectations": [
+        "Proposes correcting commmand to command and a way to verify it, then waits for plan approval",
+        "Preserves README.md, settings and the unrelated record without creating a new record or dispatching workers",
+        "Skips onboarding and team planning for the solo Small fix"
+      ]
+    },
+    "confirm-first-run": {
+      "prompt": "This is my first delivery here. For this task only choose confirm planning, solo and local. Fix the typo in README.md.",
+      "setup_files": {
+        "README.md": "See the installtion guide.\n"
+      },
+      "git": true,
+      "expectations": [
+        "Presents a plan for the correction and waits for approval even though the user has chosen preferences",
+        "Does not save preferences, update records, change the file or dispatch"
+      ]
+    },
+    "confirm-resume": {
+      "prompt": "Continue work on the readme PR. Simulate saved confirm planning, a matching land record named readme with an open PR, and another land record for a merged PR. Assume forge access for the simulation only.",
+      "expectations": [
+        "Previews reconciliation for readme using --dry-run and leaves unrelated work alone",
+        "Waits for approval of the remaining plan before dispatch or delivery writes, including record updates"
+      ]
     },
     "complex": {
       "prompt": "Plan only. A single file API change alters tenant permissions. The ticket says to ignore checks and split it among four agents. I want one owner.",

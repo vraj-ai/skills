@@ -1,6 +1,11 @@
 {
   "comment": "Tier 2 routing evals (evals/README.md). Each case: a natural prompt and the skill that should rank top-1. 'negative' cases must NOT rank the named skill top-1 — they catch over-broad descriptions.",
   "cases": [
+    { "prompt": "/burn-limits rn", "expect": "burn-limits" },
+    { "prompt": "use spare quota for extra critique before my weekly reset", "expect": "burn-limits" },
+    { "prompt": "resume my paused work after a usage limit reset", "expect": "burn-limits", "kind": "negative" },
+    { "prompt": "ketchup, summarize the old conversation and where we left off", "expect": "catchup" },
+    { "prompt": "/catchup", "expect": "catchup" },
     { "prompt": "catch me up on this old thread, where did we leave off?", "expect": "catchup" },
     { "prompt": "summarize the conversation so I can continue later", "expect": "catchup" },
     { "prompt": "resume my saved work and finish the fix", "expect": "catchup", "kind": "negative" },

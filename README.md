@@ -171,6 +171,7 @@ checkout before attesting again.
 |---|---|---|
 | Stop before done | `/snapshot` | Completes the record from live git and tracker state, then hands back `/resume-work <slug>` |
 | Continue | `/resume-work` | Reuses chat context or reads the record in a fresh chat. Checks live edits and verifies the final work before declaring readiness, even when HEAD and dirty paths match. |
+| Use time before a reset | `/burn-limits Codex only, review this patch and test failure paths` | Check available quota, reserve time for verification and assign useful, independent work |
 | Recap an old thread | `/catchup` | Summarize the goal, decisions, progress and next step, then stop |
 | Catch up in chat | `/ketchup` | pstack's "what changed since my last message". It writes no record |
 
@@ -267,6 +268,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 | Skill | Use when |
 |---|---|
 | [`catchup`](standalone/catchup/SKILL.md) | You want a read-only summary of a conversation before deciding whether to continue |
+| [`burn-limits`](standalone/burn-limits/SKILL.md) | Use spare capacity on a current task before a verified reset. Bound parallel work, critique and independent review by time, quota and approved slots |
 | [`calibrate`](standalone/calibrate/SKILL.md) | Review how you work and propose changes grounded in recurring corrections and results |
 | [`snapshot`](standalone/snapshot/SKILL.md) | You're stopping before done. Completes the ship record so a later session needs no fresh recall |
 | [`resume-work`](standalone/resume-work/SKILL.md) | A usage limit reset, a paused task, or work another agent claims it finished. Re-proves the record, then continues at its phase |

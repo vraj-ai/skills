@@ -15,13 +15,19 @@ Deliver the requested change up to the authorized endpoint, normally an open PR.
 
 A request for a recap alone goes to `catchup` and stops before delivery. Read AGENTS.md and the tracker pointer. Use the user's reference first. Otherwise check the ready queue by priority, dependencies, comments, owners and linked PRs. A lookup alone returns the queue and stops. Answer one-off questions directly under A.
 
-Reuse existing work. For records waiting in land, use `vskills record reconcile` where GitHub access permits. A matching open record goes to `/resume-work` before any new plan or edits. If that skill is absent, inspect the original record, check the owning branch with `vskills record check <slug> --require head`, reconcile actual edits and live PRs, then continue at the unfinished phase with current authority and fresh proof.
+For a plan or proposal only, inspect just enough to answer and stop. Keep records, settings and project files unchanged. Skip onboarding unless requested. Do not dispatch or resume delivery.
 
-For a new delivery, including Small, follow ship-record's `references/personalize.md` before edits. Read `vskills profile workflow` once. Offer lightweight personalization if unset. Adapt the plan, updates and stopping point to the user and this repo. Interpret rough prompts in precise terms without changing their scope.
+Start delivery read-only. Read `vskills profile workflow` once and look for a matching open record with `vskills record`. For a match in land, preview with `vskills record reconcile <slug> --dry-run` where GitHub access permits. A preview leaves the record open.
+
+For a new delivery, including Small, follow ship-record's `references/personalize.md`. Offer lightweight personalization if unset. Adapt the plan, updates and stopping point to the user and this repo. Interpret rough prompts in precise terms without changing their scope.
+
+If planning is `confirm`, whether saved or chosen now, present the task plan and wait for agreement before any delivery writes or dispatch, including on resume and solo Small fixes. Combine this with routing questions where possible. Approving preferences alone does not approve the plan.
+
+For matching work, skip onboarding and reuse the record. Run `vskills record reconcile <slug>` only when authorized to update that record and after any required confirmation. If it remains open, use `/resume-work`. If that skill is absent, inspect the original record, check the owning branch with `vskills record check <slug> --require head`, reconcile actual edits and live PRs, then continue at the unfinished phase with current authority and fresh proof.
 
 State the size and reason by behavior at risk.
 
-- **Small** for an obvious, low-risk fix. Build directly.
+- **Small** for an obvious, low-risk fix. Build directly once any required plan is approved.
 - **Medium** for one verifiable unit with real logic and a clear design. Trace affected callers and build inline.
 - **Feature** for unresolved design, several units, or material changes to contracts, permissions, persistent data, concurrency, retries or provider behavior. Name the risk and test it. An internal import alone adds no extra steps.
 

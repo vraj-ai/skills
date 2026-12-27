@@ -40,6 +40,7 @@ Use the specialist table when the user requests just one part.
 | Audit a whole codebase into a ranked ticket backlog | `audit` |
 | The constraint, not the code, decides whether work can ship | `delivery-constraints` |
 | One-ticket TDD at a real production seam | `implementation-tdd` |
+| Use spare quota on the current task before a reset | `burn-limits` |
 | Plan how to divide explicitly authorized parallel work | `subagent-delegation` |
 | Decide between approaches or harden a choice | `ponytail` |
 | Cost/throughput model for an AI subscription or provider | `ai-subscription-unit-economics` |
