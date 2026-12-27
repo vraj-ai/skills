@@ -5,7 +5,7 @@ vskills catalogue and installer for `vraj-ai/skills`. Node >= 18. `npm test` run
 ## Which skill
 
 - `/ship` owns delivery through a verified, ready-to-review PR. Apply pstack `/poteto-mode` inside complex deliveries. Keep pstack installed separately and out of this repo. `/route` recommends one entry point.
-- Use `/burn-limits` for bounded extra work before a reset or on request. Verify the selected provider’s actual windows and preserve review capacity.
+- Use `/burn-limits` for bounded extra work before a reset or on request. Ask which provider to use if unspecified for this run. Verify its actual windows and preserve review capacity.
 - Use `/grill` for product questions alone, `/issues` to queue agreed work. Name the relevant `verify-<app>` feature in Verification.
 - `/land` checks PR readiness. Self-merge is off (fleet ADR 0003).
 - `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it. Use `/catchup` for a read-only recap of an old thread and `/calibrate` for workflow recommendations.

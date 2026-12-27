@@ -1,15 +1,21 @@
 ---
 name: burn-limits
-version: 1.0.0
+version: 1.1.0
 description: Use spare quota on the current task when a session or weekly allowance will reset soon or the user asks to burn limits. Plan bounded waves of parallel implementation, adversarial critique, independent review and verification.
 dependencies: [ship-record]
 recommended: false
-argument-hint: "[current task, deadline and reserve]"
+argument-hint: "[provider, current task, deadline and reserve]"
 ---
 
 # Use spare capacity before a reset
 
-Apply this during an active task when a verified reset is near, or on explicit request. Keep the original outcome and stopping point. A question or plan-only request ends with the answer or plan. If no task is in scope, ask which outcome to advance. Skip filler, duplicate runs and unrelated backlog work even if most of the allowance will expire.
+Apply this during an active task when a verified reset is near, or on explicit request. Keep the original outcome and stopping point. A question or plan-only request ends with the answer or plan. Skip filler, duplicate runs and unrelated backlog work even if most of the allowance will expire.
+
+## Choose a provider for this run
+
+For any run without a clear provider, including a bare `$burn-limits` or `/burn-limits`, ask **“Which provider should I use?”** and wait. Use the host's choice picker when available. Show known options by familiar name and accept any supported provider. Do not check usage, dispatch agents or start work while waiting. If there is no active task, ask what to advance before starting. Combine both questions when needed.
+
+If the user already named one provider for this run, use it without asking again. A model counts only when its provider is unambiguous under the user's routing rules. Never infer a choice from the current agent, saved roles or a previous run. Keep the selection through all waves, including review, then discard it. If unavailable, explain why and ask for another choice. Never switch automatically.
 
 ## Check what fits
 
@@ -17,7 +23,9 @@ Apply this during an active task when a verified reset is near, or on explicit r
 2. Set aside time and quota for the lead to integrate, verify and report, plus any user reserve. Use the earlier of the task deadline and target reset. Estimate a full wave from comparable work. If a relevant reading is stale, missing or conflicting, treat it as unknown. Without verified room, continue ordinary authorized work without extra dispatch. Never probe by spending.
 3. Follow ship-record's `references/profiles.md`. Reuse the current task choice or check `vskills profile plan TASK HOST` with live free child slots and exact supported models. Respect solo, ask and auto settings. Resolve required choices before dispatch. The lead alone delegates. This skill grants no spending, provider or model switch, higher effort, extra access, persistent settings or background execution. Swarms require explicit approval. Keep subscription work interactive.
 
-### Codex usage
+### Usage sources
+
+Use the chosen provider’s own status command, dashboard, dedicated host reading or a fresh reading supplied by the user. Check that it covers the intended subscription and model. If only a multi-provider refresh is available, skip it. When usage or reset time cannot be verified, describe the gap and skip extra dispatch.
 
 When Codex is the selected subscription and the local CLI is trusted and signed into the same account, run `node <skill-dir>/scripts/codex-usage.mjs`. It reads the Codex rate limits without starting a model turn. Use each window's actual duration, remaining percent and UTC reset. A single weekly reading does not imply a five-hour window. If the account differs or the read fails, treat the quota as unknown. Never use a reset credit.
 

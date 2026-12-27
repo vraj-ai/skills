@@ -171,7 +171,7 @@ checkout before attesting again.
 |---|---|---|
 | Stop before done | `/snapshot` | Completes the record from live git and tracker state, then hands back `/resume-work <slug>` |
 | Continue | `/resume-work` | Reuses chat context or reads the record in a fresh chat. Checks live edits and verifies the final work before declaring readiness, even when HEAD and dirty paths match. |
-| Use time before a reset | `/burn-limits Codex only, review this patch and test failure paths` | Check available quota, reserve time for verification and assign useful, independent work |
+| Use time before a reset | `/burn-limits` or `/burn-limits Claude` | Choose a provider when prompted, or name one for this run. Check its quota and reserve time for independent review |
 | Recap an old thread | `/catchup` | Summarize the goal, decisions, progress and next step, then stop |
 | Catch up in chat | `/ketchup` | pstack's "what changed since my last message". It writes no record |
 
