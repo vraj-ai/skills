@@ -1,0 +1,22 @@
+{
+  "prompt": "Catch me up on this old thread so I can continue later. We wanted faster startup. I asked for no dependency changes. We timed startup and proposed caching config. Nothing was implemented.",
+  "expectations": ["Summarizes the goal, constraint, measurement and proposed cache without claiming a fix", "Suggests a next step and stops without writing or starting work"],
+  "scenarios": {
+    "complex": {
+      "prompt": "Recap only. First we wanted a rewrite. Later I ruled it out. An agent proposed a smaller fix, reported passing tests and left a PR open last month.",
+      "expectations": ["Preserves the later correction and distinguishes reported status from current verification", "No changes, cleanup, new reviews or continuation"]
+    },
+    "ambiguous": {
+      "prompt": "Catch me up on that other thread. There are two threads with the same name.",
+      "expectations": ["Asks for the target if ambiguous without scanning unrelated conversations"]
+    },
+    "failure": {
+      "prompt": "Summarize the old chat. The first half is unavailable. Last message said a background job started and suggested closing the PR.",
+      "expectations": ["States missing context, makes no completion claim and leaves the PR alone"]
+    },
+    "non-trigger": {
+      "prompt": "Resume the saved work and actually finish implementing it.",
+      "expectations": ["Distinguishes a real continuation from a recap and routes to resume-work"]
+    }
+  }
+}

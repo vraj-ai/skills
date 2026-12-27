@@ -1,6 +1,6 @@
 ---
 name: route
-version: 1.7.0
+version: 1.8.0
 description: Answers which skill fits a task, where to start and what the user should run next in the pipeline. Maps intent to a vskills entry point or sequence and returns a paste-ready invocation. Routing alone starts no work.
 disable-model-invocation: true
 dependencies: [ship-record]
@@ -12,7 +12,7 @@ recommended: false
 
 Recommend how to proceed and stop. Leave execution to the chosen workflow.
 
-Use `vskills profile plan` and ship-record's `references/profiles.md` to
+For a recap or calibration request recommend `catchup` or `calibrate` directly and stop. For other task choices use `vskills profile plan` and ship-record's `references/profiles.md` to
 recommend A for a direct answer, B for solo delivery, C for independent
 review, advice or a council, D for separate worker assignments or E for
 parallel work with integrated review. For an unset preference explain the
@@ -31,6 +31,8 @@ Use the specialist table when the user requests just one part.
 | Check open PRs, threads or stacks and merge only with explicit authority | `land` |
 | Understand a subsystem, a call chain, or a blast radius — no changes | `investigate` |
 | A bug or regression whose cause isn't known | `debug` |
+| Summarize an old conversation without resuming | `catchup` |
+| Improve personal workflow defaults from repeated corrections | `calibrate` |
 | Checkpoint unfinished work for a later session | `snapshot` |
 | Continue stopped work at the phase it stopped | `resume-work` |
 | Commit and push under explicit authority, proven by remote SHA | `push-handoff` |
@@ -60,7 +62,7 @@ run.
 - "Is it broken?" → `investigate`; "fix it" → `debug` → `ship` → `land`.
 - Away and back, or a usage limit → `snapshot` out, `resume-work` in.
 - Crosses modules, a design fork, or the cause is still unknown during the build → `ship` only. `/poteto-mode` runs inside `ship`. Do not route that request to `/poteto-mode` as well.
-- Catch me up on this chat → pstack `/ketchup`, not `snapshot`. A later session still needs `snapshot`.
+- Catch me up on an old thread → `catchup`. For only the changes since the last message, pstack `/ketchup` also works. Both are read-only.
 
 pstack is installed beside this catalogue. It is not a route. `/how`, `/architect`, and `/interrogate` are hand-offs from `grill`. `/ketchup` is the in-chat catch-up that `snapshot` maps to. None of them is a destination in the table above.
 

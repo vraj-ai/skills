@@ -7,7 +7,7 @@ vskills catalogue and installer for `vraj-ai/skills`. Node >= 18. `npm test` run
 - `/ship` owns delivery through a verified, ready-to-review PR. Apply pstack `/poteto-mode` inside complex deliveries. Keep pstack installed separately and out of this repo. `/route` recommends one entry point.
 - Use `/grill` for product questions alone, `/issues` to queue agreed work. Name the relevant `verify-<app>` feature in Verification.
 - `/land` checks PR readiness. Self-merge is off (fleet ADR 0003).
-- `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it. Use pstack `/ketchup` for an in-chat catch-up.
+- `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it. Use `/catchup` for a read-only recap of an old thread and `/calibrate` for workflow recommendations.
 
 Follow ship-record's `references/profiles.md` for task choices and `references/models.md` for the current roster. A solo Small fix can skip planning and the record through single-PR readiness. Save-only requests proceed immediately. Preferences grant no spend, merge or swarm authority.
 

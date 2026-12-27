@@ -1,6 +1,6 @@
 ---
 name: ship
-version: 5.6.0
+version: 5.7.0
 description: Finds the next ready issue or executes a ticket end to end. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
@@ -13,9 +13,11 @@ Deliver the requested change up to the authorized endpoint, normally an open PR.
 
 ## Start
 
-Read AGENTS.md and the tracker pointer. Use the user's reference first. Otherwise check the ready queue by priority, dependencies, comments, owners and linked PRs. A lookup alone returns the queue and stops. Answer one-off questions directly under A.
+A request for a recap alone goes to `catchup` and stops before delivery. Read AGENTS.md and the tracker pointer. Use the user's reference first. Otherwise check the ready queue by priority, dependencies, comments, owners and linked PRs. A lookup alone returns the queue and stops. Answer one-off questions directly under A.
 
 Reuse existing work. For records waiting in land, use `vskills record reconcile` where GitHub access permits. A matching open record goes to `/resume-work` before any new plan or edits. If that skill is absent, inspect the original record, check the owning branch with `vskills record check <slug> --require head`, reconcile actual edits and live PRs, then continue at the unfinished phase with current authority and fresh proof.
+
+For a new delivery, including Small, follow ship-record's `references/personalize.md` before edits. Read `vskills profile workflow` once. Offer lightweight personalization if unset. Adapt the plan, updates and stopping point to the user and this repo. Interpret rough prompts in precise terms without changing their scope.
 
 State the size and reason by behavior at risk.
 
@@ -57,6 +59,6 @@ Review the diff against the acceptance criteria and project standards. Check for
 
 Get independent review for nontrivial changes from a configured reviewer, PR bot or `/interrogate` in a context that did not write the patch. Preserve the reviewer, reviewed base and head. If review needs an open PR, report it pending there. A changed patch needs fresh review. Change approach after two identical failures and report a blocker after three failed repair rounds.
 
-Within authority, commit, push a named branch and open or update a ready-to-review PR with intent, changed contracts, evidence, risks and applicable `Closes #N`. Verify the remote head. Run `/maintain-verification-skill` separately for changed user-facing behavior or harness drift. Never infer deployment, merge or extra messaging authority.
+For local delivery, report verified changes, remaining gaps and review status, then stop before publishing. Otherwise, within authority, commit, push a named branch and open or update a ready-to-review PR with intent, changed contracts, evidence, risks and applicable `Closes #N`. Verify the remote head. Run `/maintain-verification-skill` separately for changed user-facing behavior or harness drift. Never infer deployment, merge or extra messaging authority.
 
 Respect earlier stops. Otherwise hand PRs to `/land` for readiness with review evidence and the current profile. For solo Small readiness use its read-only comparison inline with no record. Start a record before repair, watch, stack or merge. Report PR and SHA, verification, review, next action and any record path. Use `/snapshot` on pause. For blockers set Phase to blocked, name the gap in Open and put the unblocking action in Next.

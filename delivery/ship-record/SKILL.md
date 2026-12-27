@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.4.0
+version: 2.5.0
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
@@ -9,7 +9,7 @@ argument-hint: "[slug]"
 
 # Ship record
 
-Owns the [local record format](references/record.md) and checker. Delivery skills decide when to act. Consult [task profiles](references/profiles.md) once per new task. A record operation alone never starts a task or grants dispatch authority.
+Owns the [local record format](references/record.md) and checker. Delivery skills decide when to act. Setup and ship share [delivery preferences](references/personalize.md). Consult [task profiles](references/profiles.md) once per new task. A record operation alone never starts a task or grants dispatch authority.
 
 ## Commands
 

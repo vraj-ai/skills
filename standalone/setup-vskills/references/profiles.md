@@ -1,13 +1,9 @@
 # Set up task profiles
 
-Explain the four everyday commands first. For a new installation or an
-explicit profile request, inspect `vskills profile` and the harness's supported
-models, effort settings and remaining child slots. Do this without launching
-agents. Show existing preferences and keep them unless asked to change them.
-
-Ask one question — “Should I explain my recommendation and ask on each task,
-stay solo, or choose automatically within limits you approve?” If the user
-skips the choice, leave existing preferences unchanged. The default is **ask**.
+Use ship-record's `references/personalize.md` for the shared first-run proposal
+and save step. On `/setup-vskills profiles`, show the current choices and
+change only the settings requested. Skip installation and unrelated prompts.
+Use the following details when the user wants routing.
 
 | Profile | When to suggest it |
 |---|---|
@@ -27,7 +23,7 @@ current lead. The current frontier models are listed once in ship-record's
 `references/models.md` in the install root. Combinations depend on real
 access. Never substitute a model.
 
-Preview the proposed machine-wide `profile` key in the install root's
+For a routing-only change, preview the proposed machine-wide `profile` key in the install root's
 `.vskills-config.json`. After approval use the same trusted CLI as setup.
 These are examples. Replace the model IDs and HOST argument with live facts.
 

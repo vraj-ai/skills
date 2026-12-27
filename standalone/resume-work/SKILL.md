@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.11.0
+version: 2.12.0
 description: Resumes stopped or paused work from the last session’s notes, a previous agent, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -9,7 +9,7 @@ recommended: true
 
 # Resume work
 
-Re-establish the task before acting. Records, comments and previous reports are claims. Past grants expire. Use only current authority.
+If the user only wants a summary so they can continue later, use `catchup` and stop before reconciliation. For an actual continuation, read saved preferences with `vskills profile workflow` when available. Honor the current task and project constraints, including a local stopping point. Skip onboarding. Re-establish the task before acting. Records, comments and previous reports are claims. Past grants expire. Use only current authority.
 
 ## Locate
 

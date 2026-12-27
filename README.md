@@ -79,6 +79,21 @@ These four commands cover everyday work. The agent handles supporting skills.
 | `/snapshot invoices` | Save unfinished work locally |
 | `/resume-work invoices` | Check what changed and continue from the saved phase |
 
+### First delivery on a machine
+
+The first full setup and the first new `/ship` share [one short proposal](delivery/ship-record/references/personalize.md).
+Choose when to see or approve a plan, brief or detailed updates, local delivery
+or a ready-to-review PR, and whether to use other agents. Accept, adjust or skip.
+The agent rechecks each project's rules and checks. It keeps saved choices in
+your machine's install configuration, outside project files. Current instructions
+take priority and publishing still needs permission.
+
+Inspect the settings with `vskills profile workflow`. Change them with
+`/setup-vskills profiles`. Existing model bindings are preserved. Use `/catchup`
+to remember a long conversation without resuming it. Use `/calibrate` to
+review repeated friction and propose changes before you decide what to adopt.
+For an explicit vocabulary lesson and prompt rewrite, use pstack's `/reframe`.
+
 ### Choosing how much help to use
 
 Run `/setup-vskills profiles` to change the choice later. **Ask each time**
@@ -156,6 +171,7 @@ checkout before attesting again.
 |---|---|---|
 | Stop before done | `/snapshot` | Completes the record from live git and tracker state, then hands back `/resume-work <slug>` |
 | Continue | `/resume-work` | Reuses chat context or reads the record in a fresh chat. Checks live edits and verifies the final work before declaring readiness, even when HEAD and dirty paths match. |
+| Recap an old thread | `/catchup` | Summarize the goal, decisions, progress and next step, then stop |
 | Catch up in chat | `/ketchup` | pstack's "what changed since my last message". It writes no record |
 
 Where the record and the repo disagree, the repo wins. Authority the old
@@ -250,6 +266,8 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 
 | Skill | Use when |
 |---|---|
+| [`catchup`](standalone/catchup/SKILL.md) | You want a read-only summary of a conversation before deciding whether to continue |
+| [`calibrate`](standalone/calibrate/SKILL.md) | Review how you work and propose changes grounded in recurring corrections and results |
 | [`snapshot`](standalone/snapshot/SKILL.md) | You're stopping before done. Completes the ship record so a later session needs no fresh recall |
 | [`resume-work`](standalone/resume-work/SKILL.md) | A usage limit reset, a paused task, or work another agent claims it finished. Re-proves the record, then continues at its phase |
 | [`grill`](standalone/grill/SKILL.md) | You want product questions answered without building yet |
@@ -360,7 +378,7 @@ source. A clean result covers the configured catalogue paths.
 For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, local pack edits, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
 
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
-`setup-vskills`, and `ponytail`. Their dependencies bring in `land`,
+`setup-vskills`, `catchup`, `calibrate` and `ponytail`. Their dependencies bring in `land`,
 `ship-record`, `push-handoff` and four principles. On a TTY, `init` shows that set and
 offers to accept it (plain Enter), install everything, or pick names. `--yes`
 and non-TTY runs take the recommended set without asking.

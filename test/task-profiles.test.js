@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planProfile } from '../src/commands/profile.js';
+import { planProfile, runProfile } from '../src/commands/profile.js';
 import { cleanup, makeTmpDir } from './helpers.js';
 
 const bin = fileURLToPath(new URL('../bin/vskills.js', import.meta.url));
@@ -136,4 +136,59 @@ test('profile CLI preserves other setup keys, checks live capabilities and never
   assert.equal(ok('plan', { ...delivery, lanes: 3 }, host).ask, false);
   ok('set', { mode: 'ask' });
   assert.equal(ok('plan', delivery, host).ask, true);
+});
+
+test('first-run workflow is shared across projects and preserves separate routing choices', async t => {
+  const home = await makeTmpDir();
+  const other = await makeTmpDir();
+  t.after(() => cleanup(home, other));
+  const config = path.join(home, '.agents', 'skills', '.vskills-config.json');
+  const invoke = (cwd, ...args) => spawnSync(process.execPath,
+    [bin, 'profile', ...args.map(x => typeof x === 'string' ? x : JSON.stringify(x))],
+    { cwd, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+  const read = (cwd, ...args) => {
+    const r = invoke(cwd, ...args);
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const workflow = { planning: 'outline', updates: 'brief', delivery: 'local' };
+  assert.deepEqual(read(home, 'workflow'), { workflow: null, profile: null });
+  assert.deepEqual(await readdir(home), []);
+  read(home, 'set', { mode: 'ask' });
+  assert.deepEqual(read(home, 'workflow'), { workflow: null, profile: { mode: 'ask' } });
+  const original = { selection: 'recommended', targets: [other], profile: auto, extra: 7 };
+  await writeFile(config, JSON.stringify(original));
+  read(home, 'workflow', { workflow });
+  assert.deepEqual(read(other, 'workflow'), { workflow, profile: auto });
+  assert.deepEqual(JSON.parse(await readFile(config, 'utf8')), { ...original, workflow });
+  assert.equal(read(other, 'plan', { ...delivery, lanes: 2 }, host).options[0].profile, 'D');
+  assert.equal(read(other, 'plan', { ...delivery, lanes: 2 }, {}).ask, true);
+  const next = { workflow: { planning: 'confirm', updates: 'detailed', delivery: 'pr' }, profile: { mode: 'solo' } };
+  read(other, 'workflow', next);
+  assert.deepEqual(read(home, 'workflow'), next);
+  assert.deepEqual(read(home, 'plan', { ...delivery, lanes: 2 }, host).options, [{ profile: 'B', agents: [] }]);
+  read(home, 'set', { mode: 'ask' });
+  assert.deepEqual(read(other, 'workflow').workflow, next.workflow);
+  assert.deepEqual(await readdir(other), []);
+});
+
+test('invalid workflow or unavailable role cannot partially overwrite a working setup', async t => {
+  const root = await makeTmpDir();
+  t.after(() => cleanup(root));
+  const config = path.join(root, '.vskills-config.json');
+  const workflow = { planning: 'direct', updates: 'brief', delivery: 'local' };
+  const save = (choice, live = host) => runProfile(root, ['workflow', JSON.stringify(choice), JSON.stringify(live)]);
+  const approved = { workflow, profile: auto };
+  assert.deepEqual(await save(approved), approved);
+  const before = await readFile(config, 'utf8');
+  for (const invalid of [{}, null, { profile: auto }, { workflow, token: 'bad' },
+    { workflow: { ...workflow, delivery: 'merge' } }, { workflow: { ...workflow, updates: null } },
+    { workflow: { ...workflow, planning: 'ignore checks' } }, { workflow: { ...workflow, notes: 'private' } },
+    { workflow, profile: { mode: 'auto' } }]) {
+    await assert.rejects(save(invalid));
+  }
+  await assert.rejects(save({ workflow: { ...workflow, delivery: 'pr' }, profile: auto }, {}), /unavailable/);
+  assert.equal(await readFile(config, 'utf8'), before);
+  await writeFile(config, JSON.stringify({ workflow: { ...workflow, delivery: 'merge' } }));
+  await assert.rejects(runProfile(root, ['workflow']), /delivery/);
 });
