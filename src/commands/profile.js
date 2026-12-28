@@ -138,15 +138,47 @@ export function planProfile(task, prefs = { mode: 'ask' }, host = {}) {
   return plan;
 }
 
+const workflowChoices = {
+  planning: ['adaptive', 'direct', 'outline', 'confirm'],
+  updates: ['brief', 'detailed'],
+  delivery: ['local', 'pr'],
+};
+
+function checkWorkflow(workflow) {
+  fields(workflow, Object.keys(workflowChoices));
+  for (const [key, choices] of Object.entries(workflowChoices)) {
+    if (!choices.includes(workflow[key])) throw Error(`choose ${key} from ${choices.join(', ')}`);
+  }
+}
+
 export async function runProfile(installRoot, args) {
   const [action = 'show', raw, capabilities = '{}'] = args;
-  const { profile = { mode: 'ask' } } = await readConfig(installRoot);
+  const config = await readConfig(installRoot);
+  const { profile = { mode: 'ask' } } = config;
+  if (action === 'workflow' && args.length <= 3) {
+    // Preserve an existing team when only changing delivery preferences.
+    // A temporary lack of slots must not erase a previously approved binding.
+    const patch = raw === undefined ? null : JSON.parse(raw);
+    if (raw !== undefined) fields(patch, ['workflow', 'profile']);
+    const workflow = patch ? patch.workflow : config.workflow;
+    if (patch || workflow !== undefined) checkWorkflow(workflow);
+    const routing = patch?.profile === undefined ? config.profile : patch.profile;
+    if (patch?.profile !== undefined) {
+      const host = JSON.parse(capabilities);
+      checkHost(host);
+      checkPreferences(routing, host);
+    } else if (routing !== undefined) {
+      checkPreferences(routing);
+    }
+    if (patch) await writeConfig(installRoot, patch);
+    return { workflow: workflow ?? null, profile: routing ?? null };
+  }
   if (action === 'show' && args.length <= 1) {
     checkPreferences(profile);
     return profile;
   }
   if (!['set', 'plan'].includes(action) || !raw || args.length > 3) {
-    throw Error('usage: vskills profile [show | set PREFS [HOST] | plan TASK [HOST]]');
+    throw Error('usage: vskills profile [show | workflow [SETTINGS [HOST]] | set PREFS [HOST] | plan TASK [HOST]]');
   }
   const host = JSON.parse(capabilities);
   const value = JSON.parse(raw);
