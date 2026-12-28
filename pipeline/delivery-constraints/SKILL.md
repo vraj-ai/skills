@@ -1,6 +1,7 @@
 ---
 name: delivery-constraints
-version: 1.1.0
+version: 1.2.0
+dependencies: [principle-bounded-repair]
 description: Deliver a ticket whose delivery path is decided by something other than the code — a token/spend cap, a live data migration, restricted git authority, an unwritable tracker, or a pipeline state that is lying about progress. Use when budget is capped, when a change touches production data or costs money to run, when push/PR authority is restricted, when tracker writes are unavailable and work must hand off through a file, or when the tracker says implementing but nothing landed and retrying produces no new evidence — where the tracker and the repo disagree.
 recommended: false
 ---
@@ -85,7 +86,7 @@ Misclassifying B as A is the single most expensive mistake here — it burns bud
 
 - Lock the **narrowest gate that still proves the acceptance criteria** — a focused test file, not the whole suite, for the repair loop.
 - Run the broad verify **once**, at the end.
-- Set a repair budget, default **five meaningful attempts**. "Meaningful" means new information each time; identical failures do not count and instead send you back to Step 2.
+- Apply `principle-bounded-repair` to the same issue throughout. Count identical failed fixes before returning to Step 2.
 - When the cap is reached: **stop and report honestly.** Do not degrade into guess-patching to look productive.
 - A scheduler tick, a retry, or an automation firing proves nothing about the work. Only evidence does.
 - Spend, deploy, and purchase stay separately authorized even during recovery.

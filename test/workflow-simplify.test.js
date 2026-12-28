@@ -20,8 +20,49 @@ test('a solo Small delivery may skip profile planning and the ship record', asyn
   }
   assert.match(ship, /skip[^.]*`vskills profile plan`[^.]*ship record/i);
   assert.match(ship, /run[^.]*`verify-<app>`/i);
-  assert.match(ship, /Medium[^.]*Feature[^.]*stacks[^.]*\/snapshot[^.]*(?:keep|require)[^.]*record/i);
-  assert.match(ship, /unless[^.]*Small[^.]*(?:start|create)[^.]*record/i);
+  assert.match(ship, /Feature[^.]*stacks[^.]*\/snapshot[^.]*(?:keep|require)[^.]*record/i);
+  assert.match(ship, /unless[^.]*Small[^.]*Medium[^.]*(?:start|create)[^.]*record/i);
+});
+
+test('solo Medium defers only the record until work needs a checkpoint', async () => {
+  const ship = await readSkill('ship', 'SKILL.md');
+  assert.match(ship, /solo Medium[^.]*profile plan[^.]*defer[^.]*record/i);
+  assert.match(ship, /independent review for nontrivial changes/i);
+  const boundary = ship.split('\n').find(line => /checkpoint before a pause/i.test(line));
+  for (const trigger of ['handoff', 'blocker', 'complexity', 'dispatch']) {
+    assert.ok(boundary?.includes(trigger), trigger);
+  }
+  const land = await readSkill('land', 'SKILL.md');
+  assert.match(land, /readiness only[^.]*single PR[^.]*solo Small[^.]*Medium[^.]*create none/i);
+  assert.match(land, /checkpoint before merge, watch, stack or repair/i);
+  assert.match(land, /independent approval/i);
+});
+
+test('open PRs retain repair history even when the record was deferred', async () => {
+  const ship = await readSkill('ship', 'SKILL.md');
+  const record = await readSkill('ship-record', 'references', 'record.md');
+  for (const text of [ship, record]) {
+    const rule = text.split('\n').find(line => /open PR/i.test(line) && /repair round/i.test(line));
+    for (const field of ['checkpoint', 'total rounds', 'consecutive stalls', 'last evidence']) {
+      assert.ok(rule?.includes(field), field);
+    }
+  }
+  const resume = await readSkill('resume-work', 'SKILL.md');
+  const continuation = resume.split('## Continue')[1];
+  assert.match(continuation, /reconstruct missing counts/i);
+  assert.match(continuation, /before retrying/i);
+});
+
+test('delivery and repair specialists share the same bounded repair policy', async () => {
+  const policy = await readSkill('principle-bounded-repair', 'SKILL.md');
+  assert.match(policy, /three consecutive[^.]*without[^.]*evidence/i);
+  assert.match(policy, /six total[^.]*even/i);
+  assert.match(policy, /two identical failures/i);
+  for (const name of ['ship', 'land', 'debug', 'delivery-constraints', 'subagent-delegation']) {
+    const skill = await readSkill(name, 'SKILL.md');
+    assert.match(skill, /^dependencies: .*principle-bounded-repair/m, name);
+    assert.doesNotMatch(skill, /after three failed (?:repair )?rounds|five meaningful attempts/i, name);
+  }
 });
 
 test('parallel workers feed one lead that alone opens or stacks PRs', async () => {

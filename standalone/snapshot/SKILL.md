@@ -1,6 +1,6 @@
 ---
 name: snapshot
-version: 3.10.0
+version: 3.11.0
 description: Saves where an unfinished task stands locally. Checkpoints a half-done change, decisions, evidence and next action for a later session before a pause, context reset or task switch. Grants no push authority.
 dependencies: [push-handoff, ship-record]
 argument-hint: "[next session focus]"
@@ -15,7 +15,7 @@ Inspect Git status, branch, head SHA, actual edits, available tracker state and 
 
 - Set the actual Phase, Size and one concrete Next action. For a new record put `pending` in Updated.
 - Keep only hard-won context, file anchors, constraints, decisions, rejected alternatives and dead ends.
-- In Work, record issues, branches, PRs, verification and limits. Note the current profile and why it was chosen, without carrying over permission. Saving alone is profile A. Never delay a checkpoint to ask about teams or launch agents. Put blockers and unresolved decisions in Open.
+- In Work, record issues, branches, PRs, verification and limits. For ongoing repairs include total rounds, consecutive stalls and the last evidence. Note the current profile and why it was chosen, without carrying over permission. Saving alone is profile A. Never delay a checkpoint to ask about teams or launch agents. Put blockers and unresolved decisions in Open.
 
 Run `vskills record checkpoint <slug>` from the owning checkout. Require exit 0 and reconcile mismatches. Skip a duplicate checkpoint only when record and observation are current. Matching dirty paths cannot prove matching contents. An observation alone never saves decisions or Next.
 

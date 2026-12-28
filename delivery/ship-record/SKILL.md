@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.5.0
+version: 2.6.0
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
@@ -36,7 +36,7 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 
 Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using `v3` fingerprints of changed paths, modes and full before/after object IDs. This includes whitespace and binary changes. A rebase that changes other lines in a touched file also needs review. The caller supplies both forge revisions and confirms the original approval independently. Only exit 0 with `verdict=current` passes. Stored revisions must resolve to the recorded fingerprint. Missing objects or legacy IDs cannot pass.
 
-For readiness only on one solo Small PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
+For readiness only on one eligible solo Small or Medium PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
 
 ## Handoff
 

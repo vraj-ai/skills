@@ -12,6 +12,7 @@ const EXPECTED_KEPT = new Set([
   'ship',
   'catchup',
   'calibrate',
+  'vframe',
   'burn-limits',
   'grill',
   'issues',

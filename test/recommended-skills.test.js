@@ -11,6 +11,7 @@ const EXPECTED_RECOMMENDED = new Set([
   'ship',
   'catchup',
   'calibrate',
+  'vframe',
   'grill',
   'issues',
   'snapshot',
@@ -19,7 +20,7 @@ const EXPECTED_RECOMMENDED = new Set([
   'ponytail',
 ]);
 
-test('exactly the nine recommended skills are marked recommended: true', async () => {
+test('exactly the ten recommended skills are marked recommended: true', async () => {
   const { skills, warnings } = await discoverSkills(repoRoot);
   assert.equal(warnings.length, 0);
 

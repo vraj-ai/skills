@@ -13,7 +13,8 @@ const profileRule = args.includes('--profiles') ? `
 Classify each new request once with ship-record's \`references/profiles.md\`.
 Answer direct questions inline. Use \`/ship\` for delivery and \`/land\` for PR
 readiness. Honor the current task choice across both. A solo Small fix may
-skip planning and the record through single-PR readiness. Save unfinished
+skip profile planning and the record through single-PR readiness. Straightforward
+solo Medium work may defer only the record under \`/ship\` rules. Save unfinished
 work immediately with \`/snapshot\`. Use \`/resume-work\` to reconcile before
 continuing. Saved preferences and handoffs never grant permission.
 ` : '';

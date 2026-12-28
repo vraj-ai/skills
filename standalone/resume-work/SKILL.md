@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.12.0
+version: 2.13.0
 description: Resumes stopped or paused work from the last session’s notes, a previous agent, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -33,7 +33,9 @@ For drift inspect commits and affected files since the recorded head, plus curre
 
 ## Continue
 
-If done, report and stop. For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` once on the remaining task. Carry this choice into ship or land. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
+If done, report and stop. For both existing and reconstructed records, carry forward total repair rounds, consecutive stalls and last evidence. Reconstruct missing counts from prior attempts and checkpoint the recovered history before retrying. Flag gaps instead of assuming a fresh budget.
+
+For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` once on the remaining task. Carry this choice into ship or land. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
 
 For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. If Next already landed or changed, derive it again.
 

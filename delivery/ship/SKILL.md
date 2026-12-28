@@ -1,6 +1,6 @@
 ---
 name: ship
-version: 5.7.0
+version: 5.8.0
 description: Finds the next ready issue or executes a ticket end to end. Continues an agreed implementation from a thread. Picks up a small typo fix or works through design to implement a feature and verify the build. Handles requests to make a contained change across files and open a verified PR, including a public API that alters response shape. Applies poteto-mode within complex work. Publishes only when verification passes and publication is authorized. A queue lookup alone stops at the list.
 dependencies: [grill, issues, land, snapshot, ship-record, principle-independent-verdict, principle-bounded-repair]
 recommended: true
@@ -31,13 +31,15 @@ State the size and reason by behavior at risk.
 - **Medium** for one verifiable unit with real logic and a clear design. Trace affected callers and build inline.
 - **Feature** for unresolved design, several units, or material changes to contracts, permissions, persistent data, concurrency, retries or provider behavior. Name the risk and test it. An internal import alone adds no extra steps.
 
-A solo Small fix for one PR skips `vskills profile plan` and the ship record through readiness. Still run the repo's `verify-<app>`. Medium and Feature work, stacks and tasks paused with `/snapshot` keep a record. Reassess before expanding scope or adding workers. If the exception ends, plan and start the record then.
+A solo Small fix with at most one PR skips `vskills profile plan` and the ship record through readiness. A straightforward solo Medium task with at most one PR still runs `vskills profile plan` and may defer only the record through readiness. Still run the repo's `verify-<app>` and preserve independent review.
 
-For other new deliveries, follow ship-record's `references/profiles.md` and `vskills profile plan` once before execution. Honor an explicit task choice. When unset, explain the recommendation, offer feasible options and wait for a choice.
+Feature work, stacks and tasks paused with `/snapshot` require a record. For either exception, create the record and checkpoint before a pause, handoff to another owner, blocker report, agent dispatch or meaningful increase in complexity. Reassess size and run any skipped planning before expanding the work. Keep existing records current.
+
+For every new delivery except solo Small, follow ship-record's `references/profiles.md` and `vskills profile plan` once before execution. Honor an explicit task choice. When unset, explain the recommendation, offer feasible options and wait for a choice.
 
 Choose one owner and branch, preserve unrelated edits and isolate competing writers. In T3 Code consult [host guidance](references/t3.md) before dispatch, PR work, monitoring or UI verification, including on the Small path.
 
-Unless the Small exception applies, start a record per ship-record's `references/record.md`. Checkpoint on creation and when Phase or Next changes with `vskills record checkpoint <slug>`. Require exit 0. Raise Size as scope grows. Build and proof share the build phase.
+Unless the Small or Medium exception applies, start a record per ship-record's `references/record.md`. Checkpoint on creation and when Phase or Next changes with `vskills record checkpoint <slug>`. Require exit 0. Raise Size as scope grows. Build and proof share the build phase.
 
 ## Resolve uncertainty
 
@@ -51,7 +53,7 @@ Resolve pstack through the host skill loader, `pstack:<name>`, then `~/.agents/p
 
 ## Build and prove
 
-Reproduce defects first where feasible. For changed logic, exercise one public behavior at a time with an independent expected result. Make the smallest complete change. Leave existing unrelated complexity alone. Use scoped `/untangle-codebase` only when the current structure prevents a safe fix or a credible test. Never recursively launch cleanup.
+Apply `principle-bounded-repair` throughout build, verification and review. Reproduce defects first where feasible. For changed logic, exercise one public behavior at a time with an independent expected result. Make the smallest complete change. Leave existing unrelated complexity alone. Use scoped `/untangle-codebase` only when the current structure prevents a safe fix or a credible test. Never recursively launch cleanup.
 
 For complex work use the relevant Feature or Bug-fix guidance from `/poteto-mode` inside this skill. Keep coupled changes together, even across modules.
 
@@ -63,8 +65,10 @@ Review the diff against the acceptance criteria and project standards. Check for
 
 ## Review and deliver
 
-Get independent review for nontrivial changes from a configured reviewer, PR bot or `/interrogate` in a context that did not write the patch. Preserve the reviewer, reviewed base and head. If review needs an open PR, report it pending there. A changed patch needs fresh review. Change approach after two identical failures and report a blocker after three failed repair rounds.
+Get independent review for nontrivial changes from a configured reviewer, PR bot or `/interrogate` in a context that did not write the patch. Preserve the reviewer, reviewed base and head. If review needs an open PR, report it pending there. A changed patch needs fresh review.
 
 For local delivery, report verified changes, remaining gaps and review status, then stop before publishing. Otherwise, within authority, commit, push a named branch and open or update a ready-to-review PR with intent, changed contracts, evidence, risks and applicable `Closes #N`. Verify the remote head. Run `/maintain-verification-skill` separately for changed user-facing behavior or harness drift. Never infer deployment, merge or extra messaging authority.
 
-Respect earlier stops. Otherwise hand PRs to `/land` for readiness with review evidence and the current profile. For solo Small readiness use its read-only comparison inline with no record. Start a record before repair, watch, stack or merge. Report PR and SHA, verification, review, next action and any record path. Use `/snapshot` on pause. For blockers set Phase to blocked, name the gap in Open and put the unblocking action in Next.
+Before returning with an open PR after any repair round, create or update the record and checkpoint total rounds, consecutive stalls and last evidence in Work. This includes a local pass with review or CI pending. Require a successful checkpoint even if the record was deferred.
+
+Respect earlier stops. Otherwise hand PRs to `/land` for readiness with review evidence and the current profile. For eligible solo Small or Medium readiness without a record or prior repairs, run the read-only comparison inline and create no record. Checkpoint before PR repair, watch, stack or merge. Report PR and SHA, verification, review, next action and any record path. Use `/snapshot` on pause. For blockers set Phase to blocked, name the gap in Open and put the unblocking action in Next.

@@ -324,9 +324,9 @@ function observeCommand(argv) {
   return 0;
 }
 
-// Read-only approval check for a PR that has no ship record (a solo Small
-// fast-path fix). The reviewed revisions come straight from the independent
-// review on the forge. It stores nothing and never authorizes a merge.
+// Read-only approval check for a PR without a ship record. The reviewed
+// revisions come from the independent review on the forge. This stores
+// nothing and never authorizes a merge.
 function verdictCompare(rest) {
   if (rest.length > 0 && !rest[0].startsWith('--')) {
     throw new VerdictError('verdict compare takes no record name; pass only options', 2);
