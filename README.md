@@ -162,9 +162,13 @@ absolute paths, and keep `~/.claude/skills` in the list if you still want it.
 **4. Install the catalogue.** From the clone:
 
 ```bash
-node bin/vskills.js init              # or: node bin/vskills.js update
+node bin/vskills.js init --yes        # or: node bin/vskills.js update
 node bin/vskills.js doctor --offline
 ```
+
+`--yes` skips the menu, installs the recommended set and replaces same-named
+skills after a backup. If step 1 found a conflict the user wants to keep, stop
+and report it before running this.
 
 Pass: doctor exits 0 and its summary says `0 issues`.
 
@@ -192,7 +196,8 @@ This links to the clone, so leave the clone in place. If the global folder isn't
 writable, report that rather than using `sudo`. `node <clone>/bin/vskills.js`
 accepts the same arguments.
 
-**7. Verify.** Run `vskills doctor --full`. Then have the user reload the agent
+**7. Verify.** Run `vskills doctor --full`. If step 5 was skipped, run
+`vskills doctor` instead and leave `reframe` out of the list below. Then have the user reload the agent
 and confirm these appear: `setup-vskills`, `catchup`, `reframe`, `ship`,
 `snapshot`, `resume-work`, `land`, `calibrate`. Doctor checks files and links.
 Only the reloaded agent can show that the skills were discovered. If the harness

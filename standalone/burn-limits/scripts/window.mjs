@@ -41,6 +41,7 @@ const cost = fields.has('--cost') ? number('cost', Number.EPSILON, 100) : null;
 const available = Math.max(0, remaining - reserve);
 const minutesLeft = Math.max(0, Math.floor((reset - Date.now()) / 60000));
 // Hold review capacity back from slots and quota, never from the ready jobs.
-const quotaCap = cost === null ? Number(available > 0) : Math.floor(available / cost) - review;
+// With an unknown cost there is no way to confirm that the review still fits.
+const quotaCap = cost === null ? Number(available > 0 && review === 0) : Math.floor(available / cost) - review;
 const maxChildren = minutesLeft < minutes ? 0 : Math.max(0, Math.min(slots - review, jobs, quotaCap));
 console.log(JSON.stringify({ maxChildren, minutesLeft, reserve, review, cost, sampleOnly: cost === null }));

@@ -27,7 +27,8 @@ test('review capacity comes out of slots and quota, not ready jobs', () => {
   assert.equal(workers({cost: 2, slots: 3, jobs: 2, review: 1}), 2);
   assert.equal(workers({cost: 2, slots: 3, jobs: 5, review: 1}), 2);
   assert.equal(workers({cost: 10, jobs: 2, review: 1}), 1);
-  assert.equal(workers({slots: 1, review: 1}), 0);
+  assert.equal(workers({cost: 2, slots: 1, review: 1}), 0);
+  assert.equal(workers({review: 1}), 0);
   assert.equal(workers({cost: 2, slots: 1, review: 2}), 0);
 });
 test('a spent window or insufficient time through verification blocks extra work', () => {
