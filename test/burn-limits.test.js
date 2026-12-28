@@ -23,13 +23,20 @@ test('one wave respects measured cost, reserve, work, free slots and unknown cos
   assert.equal(workers({remaining: 20}), 0);
   assert.equal(workers({cost: 3, reserve: 45}), 0);
 });
+test('review capacity comes out of slots and quota, not ready jobs', () => {
+  assert.equal(workers({cost: 2, slots: 3, jobs: 2, review: 1}), 2);
+  assert.equal(workers({cost: 2, slots: 3, jobs: 5, review: 1}), 2);
+  assert.equal(workers({cost: 10, jobs: 2, review: 1}), 1);
+  assert.equal(workers({slots: 1, review: 1}), 0);
+  assert.equal(workers({cost: 2, slots: 1, review: 2}), 0);
+});
 test('a spent window or insufficient time through verification blocks extra work', () => {
   assert.equal(workers({minutes: 46}), 0);
   assert.equal(workers({reset:'2000-02-01T20:00:00+08:00'}), 0);
 });
 test('ambiguous inputs, impossible dates and conflicting flags fail closed', () => {
   for (const opts of [{reset:'2030-02-30T01:00:00Z'}, {reset:'2030-01-01T20:00'},
-    {cost:0}, {cost:'NaN'}, {remaining:101}, {slots:1.5}, {reserve:-1}, {minutes:0}, {jobs:''}]) {
+    {cost:0}, {cost:'NaN'}, {remaining:101}, {slots:1.5}, {reserve:-1}, {review:-1}, {review:0.5}, {minutes:0}, {jobs:''}]) {
     assert.notEqual(run(opts).status, 0);
   }
   assert.notEqual(run({}, '--reserve', '20', '--reserve', '0').status, 0);

@@ -1,6 +1,6 @@
 ---
 name: burn-limits
-version: 1.1.0
+version: 1.1.1
 description: Use spare quota on the current task when a session or weekly allowance will reset soon or the user asks to burn limits. Plan bounded waves of parallel implementation, adversarial critique, independent review and verification.
 dependencies: [ship-record]
 recommended: false
@@ -31,9 +31,9 @@ When Codex is the selected subscription and the local CLI is trusted and signed 
 
 ## Size each wave
 
-Choose independent jobs that can change the outcome. Cap the wave at the smallest of ready jobs, free slots, available resources, feasible profile, unused task-wide agent allowance and what fits every quota window. Count earlier children across all waves and reserve any required reviewer. A freed slot never replenishes a total cap.
+Choose independent jobs that can change the outcome. Cap the wave at the smallest of ready jobs, free slots, available resources, feasible profile, unused task-wide agent allowance and what fits every quota window. Count earlier children across all waves. Reserve any required reviewer from slots, allowance, time and quota before capping by ready jobs. A freed slot never replenishes a total cap.
 
-For optional arithmetic, run `node <skill-dir>/scripts/window.mjs` for help. Supply `--reset ISO --remaining PERCENT --slots N --jobs N --minutes N` for a JSON estimate. Use conservative wall minutes through integration and verification. `--reserve` defaults to 20 percentage points. `--cost` estimates points per child including its share of integration. Use estimates specific to each window. Without a reliable cost, try at most one small authorized job if safe, then measure. If a lone child would violate the profile, stay solo. Use the lowest `maxChildren` across windows, subtract any reserved review slot, and recheck authority. This arithmetic helper reads no live usage and grants no authority.
+For optional arithmetic, run `node <skill-dir>/scripts/window.mjs` for help. Supply `--reset ISO --remaining PERCENT --slots N --jobs N --minutes N` for a JSON estimate. Use conservative wall minutes through integration and verification. `--reserve` defaults to 20 percentage points. `--cost` estimates points per child including its share of integration. Set `--slots` to the lower of free slots and unused task-wide allowance. `--review` holds back that many children for independent review, at the same cost each, so `maxChildren` counts implementation jobs only. Raise `--reserve` if review costs more. Use estimates specific to each window. Without a reliable cost, try at most one small authorized job if safe, then measure. If a lone child would violate the profile, stay solo. Use the lowest `maxChildren` across windows without subtracting the reviewer again, and recheck authority. This arithmetic helper reads no live usage and grants no authority.
 
 ## Run and verify
 

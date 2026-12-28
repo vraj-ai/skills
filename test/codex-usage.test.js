@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { homedir } from 'node:os';
 import { PassThrough } from 'node:stream';
-import { readCodexUsage } from '../standalone/burn-limits/scripts/codex-usage.mjs';
+import { codexCommand, readCodexUsage } from '../standalone/burn-limits/scripts/codex-usage.mjs';
 
 const resetsAt = Math.floor(Date.now() / 1000) + 3600;
 const primary = { windowDurationMins: 10080, usedPercent: 31, resetsAt };
@@ -29,7 +29,7 @@ async function simulate(reply) {
     });
     return child;
   }
-  const result = await readCodexUsage(start, 100);
+  const result = await readCodexUsage(start, 100, ['codex']);
   assert.equal(stopped, true);
   assert.deepEqual(calls.map(c => c.method), ['initialize', 'initialized', 'account/rateLimits/read']);
   assert.deepEqual(calls[2].params, { excludeResetCreditDetails: true });
@@ -69,4 +69,22 @@ test('Codex usage discards server errors, invalid protocol and timed-out reads',
   for (const reply of ['{"id":2,"error":"private"}', 'private', '{"id":42}', null]) {
     assert.equal(await simulate(reply), null);
   }
+});
+
+test('Codex launches on Windows from a native binary or the npm shim, in PATH order', async () => {
+  const npm = 'C:\\Users\\me\\AppData\\Roaming\\npm';
+  const launcher = npm + '\\node_modules\\@openai\\codex\\bin\\codex.js';
+  const find = (searchPath, ...files) => codexCommand('win32', searchPath, file => files.includes(file));
+  const viaNode = [process.execPath, launcher];
+  assert.deepEqual(find('C:\\Windows;"' + npm + '"', npm + '\\codex.cmd', launcher), viaNode);
+  assert.deepEqual(find('C:\\bin;' + npm, 'C:\\bin\\codex.exe', npm + '\\codex.cmd', launcher), ['C:\\bin\\codex.exe']);
+  assert.deepEqual(find(npm + ';C:\\bin', 'C:\\bin\\codex.exe', npm + '\\codex.cmd', launcher), viaNode);
+  assert.deepEqual(find('.;' + npm, 'codex.exe', '.\\codex.exe', npm + '\\codex.cmd'), ['codex']);
+  assert.deepEqual(find(undefined), ['codex']);
+  assert.deepEqual(codexCommand('linux', npm, () => true), ['codex']);
+
+  let started;
+  await readCodexUsage((...call) => { started = call; throw Error('stop'); }, 100, viaNode).catch(() => {});
+  assert.equal(started[0], process.execPath);
+  assert.deepEqual(started[1], [launcher, '-c', 'model_provider="openai"', 'app-server']);
 });

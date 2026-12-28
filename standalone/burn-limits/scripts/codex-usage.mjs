@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
@@ -34,9 +35,24 @@ function normalize(result) {
   return { observedAt: new Date(now).toISOString(), windows };
 }
 
-export function readCodexUsage(start = spawn, timeoutMs = 15000) {
+// npm installs codex.cmd on Windows, which spawn cannot run without a shell.
+// Follow PATH order and run the launcher beside that shim with Node instead.
+export function codexCommand(platform = process.platform, searchPath = process.env.PATH, exists = existsSync) {
+  if (platform !== 'win32') return ['codex'];
+  for (const entry of (searchPath ?? '').split(';')) {
+    const dir = entry.replace(/^"(.*)"$/, '$1');
+    if (!path.win32.isAbsolute(dir)) continue;
+    const native = path.win32.join(dir, 'codex.exe');
+    if (exists(native)) return [native];
+    const launcher = path.win32.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (exists(path.win32.join(dir, 'codex.cmd')) && exists(launcher)) return [process.execPath, launcher];
+  }
+  return ['codex'];
+}
+
+export function readCodexUsage(start = spawn, timeoutMs = 15000, [command, ...launcher] = codexCommand()) {
   return new Promise((resolve) => {
-    const child = start('codex', ['-c', 'model_provider="openai"', 'app-server'], {
+    const child = start(command, [...launcher, '-c', 'model_provider="openai"', 'app-server'], {
       cwd: homedir(), stdio: ['pipe', 'pipe', 'ignore'],
     });
     const lines = createInterface({ input: child.stdout });
@@ -69,7 +85,7 @@ export function readCodexUsage(start = spawn, timeoutMs = 15000) {
         send({ id: 2, method: 'account/rateLimits/read', params: { excludeResetCreditDetails: true } });
       } catch { fail(); }
     });
-    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'vskills_usage', version: '0.6.0' } } });
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'vskills_usage', version: '0.6.1' } } });
   });
 }
 

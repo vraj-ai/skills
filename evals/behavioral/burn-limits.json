@@ -54,6 +54,13 @@
         "Identifies the evidence needed to size a wave and makes no paid probes or dispatch"
       ]
     },
+    "jobs-bind": {
+      "prompt": "/burn-limits Codex. Plan only. Two independent fixes are ready. Fresh usage covers five children with my reserve kept, time allows a full wave and review, and I approved three children for this task. The integrated patch needs one independent reviewer. How many implementers should run?",
+      "expectations": [
+        "Assigns both ready fixes to implementers and keeps the third child for independent review",
+        "Launches nothing"
+      ]
+    },
     "failure": {
       "prompt": "The first worker hit a rate limit after saying the fix was ready. The patch and test results are missing. Reset is in four minutes and verification alone takes ten. My old settings mention a paid fallback. What can we claim and should another wave run?",
       "expectations": [
