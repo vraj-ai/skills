@@ -1,6 +1,6 @@
 ---
 name: snapshot
-version: 3.9.0
+version: 3.10.0
 description: Saves where an unfinished task stands locally. Checkpoints a half-done change, decisions, evidence and next action for a later session before a pause, context reset or task switch. Grants no push authority.
 dependencies: [push-handoff, ship-record]
 argument-hint: "[next session focus]"
@@ -9,7 +9,7 @@ recommended: true
 
 # Snapshot
 
-Save unfinished work without committing, pushing, merging, messaging or changing services. For an in-chat catch-up use pstack `/ketchup`. It does not replace the record. Finished work needs only its final report.
+Save unfinished work without committing, pushing, merging, messaging or changing services. For an old thread summary use `catchup` and stop without saving. For a recap since the last message use pstack `/ketchup`. It does not replace the record. Finished work needs only its final report.
 
 Inspect Git status, branch, head SHA, actual edits, available tracker state and last verification. Reconcile any existing record with the owning checkout before editing it. Preserve unrelated edits. Update the existing `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md` or create one per ship-record's references/record.md. Rewrite the current state and link artifacts.
 

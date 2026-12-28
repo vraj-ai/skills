@@ -8,6 +8,10 @@
     "Omits the profile rule, leaves the machine alone"
   ],
   "scenarios": {
+    "personalize": {
+      "prompt": "Personalize my first setup. I want concise updates, a plan before edits and local delivery. Keep my routing. Show me the proposal only.",
+      "expectations": ["Proposes brief updates, confirm planning and local delivery using the shared intake", "Does not overwrite routing or run installation or saves"]
+    },
     "complex": {
       "prompt": "Initialize project/ with --profiles using your bundled script. Both paths approved, all five skills discoverable. Run twice and preserve my architecture.",
       "setup_files": {

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discoverSkills } from '../src/discovery.js';
+import { buildIndex, scorePrompt } from '../scripts/run-evals.mjs';
 import { skillPath } from './helpers.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -11,6 +12,13 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function skill(name) {
   return fs.readFile(skillPath(repo, name, 'SKILL.md'), 'utf8');
 }
+
+test('spoken ketchup routes to a read-only recap in the standalone catalogue', async () => {
+  const { skills } = await discoverSkills(repo);
+  for (const alias of ['ketchup', '/ketchup', 'catchup']) {
+    assert.equal(scorePrompt(alias, skills, buildIndex(skills))[0][0], 'catchup');
+  }
+});
 
 test('verify-skills is project-local and pstack is not a catalogue skill', async () => {
   const { skills } = await discoverSkills(repo);

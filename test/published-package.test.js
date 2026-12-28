@@ -113,7 +113,7 @@ test('shipped skills never invoke a skill this repo does not ship', async () => 
   // are Claude Code built-ins; `/code-review` and `/wayfinder` live in other
   // agent skill sets, as does `/create-verification-skill` (pstack, invoked by
   // setup-vskills step 3). `/poteto-mode`, `/how`, `/architect`,
-  // `/interrogate`, `/ketchup`, `/recall`, `/why`, `/teach`, `/tdd`,
+  // `/interrogate`, `/ketchup`, `/reframe`, `/recall`, `/why`, `/teach`, `/tdd`,
   // `/setup-pstack`, and `/maintain-verification-skill` are pstack skills
   // installed beside this catalogue by setup-vskills' install-packs.mjs: ship,
   // grill, snapshot, resume-work, and setup-vskills name them and do not ship
@@ -136,6 +136,7 @@ test('shipped skills never invoke a skill this repo does not ship', async () => 
     'architect',
     'interrogate',
     'ketchup',
+    'reframe',
     'recall',
     'why',
     'teach',

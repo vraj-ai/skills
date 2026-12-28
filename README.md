@@ -9,105 +9,236 @@
   <img src="https://img.shields.io/badge/runtime%20deps-0-3fb950" alt="zero runtime dependencies">
 </p>
 
-<h3 align="center">One skill from idea to merged. <code>/ship</code>, then <code>/land</code>.</h3>
+<h3 align="center">A complete workflow for coding agents, from rough idea to merged PR.</h3>
 
-Coding agents are fast. They are also confident, forgetful, and happy to grade
-their own homework. The current [frontier models](delivery/ship-record/references/models.md)
-can carry an ambitious task
-from issue to a verified pull request, including an authorized swarm when the
-work splits into independent lanes. vskills still requires evidence-based
-routing, real verification, independent review, and `/land` before merge.
-Open PRs ready for review. Self-merge stays off. vskills wraps them in the
-process a senior engineer would run anyway, and packs it into one command:
+<p align="center">
+  <a href="#the-workflow">Workflow</a> ·
+  <a href="#set-it-up">Set it up</a> ·
+  <a href="#agent-setup-runbook">Agent runbook</a> ·
+  <a href="#set-up-a-project">Projects</a> ·
+  <a href="#the-skills">All skills</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
 
-```
-/ship add per-key rate limits to the public API
-```
+Coding agents are fast. They are also confident, forgetful and happy to grade
+their own homework. vskills gives them the process a senior engineer would
+follow anyway: understand the problem, build the smallest change, prove it on
+the real thing, get an independent review, and merge only when you say so.
 
-`/ship` works out how big the job is. A small fix goes straight to the build.
-A feature gets the whole treatment: it reads what was tried before, explains
-the plan to you, settles the design, files the issues, builds them, proves them
-on the real surface, and gets a reviewer that didn't write the code to sign
-off. Then it hands the ready-to-review PRs to `/land`, which merges them in
-order and only when you've said it may.
+A skill is a `SKILL.md` file that an agent loads on demand and that says how to
+do one job properly. These work with any model, in any harness that can load
+skills. `vskills` is the installer. It has no runtime dependencies.
 
-If you hit a usage limit halfway, `/resume-work` continues at the exact phase it
-stopped.
+**Setting this up with an agent?** Give it this repo and the
+[prompt below](#set-it-up). It needs no other context.
 
-A skill is a `SKILL.md` that an agent loads on demand and that says how to do
-one job properly. These run in any harness that can load one (Claude Code,
-Cursor, Codex, omp, OpenCode, Pi, T3 Code) with any model. `vskills` is the
-zero-dependency installer.
+## The workflow
 
-## Choose the scope
+<p align="center">
+  <img src="assets/workflow.svg" alt="Set up once with /setup-vskills. For each task: /catchup if the thread is old, /reframe if the idea is rough, /ship to build and open a verified PR, then /land to merge it. /snapshot pauses the work and /resume-work continues it. /calibrate improves how you work over time." width="100%">
+</p>
 
-Use vskills to carry work through review, recover after interruptions and protect the merge decision. Four everyday commands own that lifecycle. Keep an individual specialist for a design question, accessibility check or launch plan. A local save never makes a WIP commit. A verified PR never authorizes deployment. See [specialist boundaries](delivery/ship/references/specialists.md).
-
-## Quick start
-
-**1. Install.** The same command works on macOS, Linux, and Windows PowerShell:
-
-```
-npx @vskills/cli init
-```
-
-For the full workflow install the CLI globally, so `vskills record` and the
-checkpoint hooks can resolve it in every shell:
-
-```
-npm install -g @vskills/cli
-```
-
-**2. Set up.** Run `/setup-vskills` in your agent. Full setup installs the
-catalogue and four packs, then offers routing, hooks and project onboarding.
-For a read-only check use `/setup-vskills check`. Use `/setup-vskills update`
-to refresh the machine without rewriting project files. Reload sessions
-that cache skill discovery.
-
-**3. Ship.**
-
-```
-/ship #123
-```
-
-These four commands cover everyday work. The agent handles supporting skills.
-
-| Command | Use it to |
-|---|---|
-| `/ship #123` | Implement a change and verify the result |
-| `/land 42` | Check whether a PR is ready and merge only with explicit authority |
-| `/snapshot invoices` | Save unfinished work locally |
-| `/resume-work invoices` | Check what changed and continue from the saved phase |
-
-### Choosing how much help to use
-
-Run `/setup-vskills profiles` to change the choice later. **Ask each time**
-is the default if you skip setup. The agent explains its classification and
-offers options once per new task. **Solo** keeps work with one agent.
-**Automatic** selects within the models, roles, high-effort settings and
-child limit you approve. Existing independent review requirements still apply.
-
-| Profile | Example | Approach |
+| Command | When to use it | What you get |
 |---|---|---|
-| A | Explain a snippet | Answer directly |
-| B | Fix and verify a bug | One implementer and a resumable record |
-| C | Change access rules or settle a disputed design | Independent patch review, one specialist advisor, or a council of two advisors |
-| D | Implement separate, independently testable changes | Up to five workers and a lead who verifies the result |
-| E | Migrate many independent components | Up to fifteen workers and a separate reviewer of the combined patch |
+| `/setup-vskills` | Once per machine, then once per project | Skills installed, checked and fitted to how you work |
+| `/catchup` | You're back in an old thread | A short recap of the goal, decisions and next step. Read-only |
+| `/reframe` | The idea is still rough | The expert terms for it, and your request rewritten with them |
+| `/ship` | You want something built or fixed | A verified, ready-to-review PR |
+| `/snapshot` | You're stopping before it's done | The task's state saved locally, with one next action |
+| `/resume-work` | You're continuing saved or interrupted work | Old claims checked against the repo, then work continues |
+| `/land` | A PR or stack is ready to go in | Conflicts, checks and review threads cleared, then merged |
+| `/calibrate` | The same friction keeps coming back | Up to three evidence-based changes for you to approve |
 
-The [matched pilot](evals/workflow/README.md) found the same shared outcomes
-for solo and two-worker runs on two small edits. Larger teams, councils and
-model choices are heuristics. Even a large change can need just one owner
-when the edits depend on each other. Profiles D and E are authorized swarms:
-the user grants them, each worker gets a bounded assignment, and the lead
-verifies the combined result.
+Most tasks need two of these. Pick the path that fits:
 
-Setup can add a rule to your always-loaded instructions with approval so
-ordinary requests get classified too. Without that rule, use the commands
-above. `vskills profile` shows machine preferences. `vskills profile plan`
-checks the task against the host capabilities supplied by the agent. The
-agent handles questions and dispatch through the host. The CLI never calls
-a model or grants permission to spend.
+| Situation | Path |
+|---|---|
+| Clear task | `/ship` → `/land` |
+| Rough idea | `/reframe` → `/ship` → `/land` |
+| Stopping partway, or near a usage limit | `/snapshot` → later `/resume-work` → `/land` |
+| Old thread you've forgotten | `/catchup` → `/resume-work` → `/land` |
+
+Three of them sound alike. `/catchup` restores *your* memory, `/snapshot` saves
+the *agent's*, and `/resume-work` restarts the *work*.
+
+Examples:
+
+```
+/reframe I want the app to stop hammering the server when it goes offline
+/ship add per-key rate limits to the public API
+/ship #123
+/snapshot rate-limits
+/resume-work rate-limits
+/land 42
+```
+
+**What needs your say-so.** `/ship` stops at an open PR. Asking to land a
+specific PR or stack is your approval to merge it once its checks pass and an
+independent reviewer has approved the current patch. A saved preference, an old
+session or a handoff never grants permission to merge, deploy or spend.
+
+`/reframe` comes from pstack, one of the [companion packs](#skills-from-elsewhere).
+The rest are in this repo.
+
+## Set it up
+
+**With an agent (recommended).** Paste this into any coding agent that can run
+shell commands:
+
+```text
+Set up vskills on this machine from https://github.com/vraj-ai/skills
+Read the "Agent setup runbook" section of its README.md and follow it exactly.
+Keep my existing skills and settings. Ask before replacing anything.
+Finish with the runbook's report.
+```
+
+**By hand.** You need Node 18 or newer and Git.
+
+```bash
+git clone https://github.com/vraj-ai/skills.git ~/.agents/vskills
+cd ~/.agents/vskills
+node bin/vskills.js init
+node ~/.agents/skills/setup-vskills/scripts/install-packs.mjs
+npm install -g .
+vskills doctor --full
+```
+
+Then reload your agent and run `/setup-vskills` to choose how it should work
+with you. Keep the clone, because the global `vskills` command links to it.
+
+**From npm.** `npx @vskills/cli init` installs the core skills without a clone.
+The npm release can trail this repo: `/catchup` and `/calibrate` need 0.6.0 or
+newer, which you can check with `npm view @vskills/cli version`.
+
+## Agent setup runbook
+
+This section is written for the agent doing the setup. It assumes no earlier
+context. Work through the steps in order and check each result before moving on.
+
+**Rules**
+
+- Writing to `~/.agents` and the skill folders named below is in scope. Hooks,
+  global instruction files, model routing and project files need the user's
+  approval first.
+- Never use `--force`, `sudo` or delete a skill to get past a conflict. Report it.
+- If a command fails, show its output. Don't report a step as done without
+  having seen its check pass.
+
+**1. Check the machine.** Run `node --version` (18 or newer) and `git --version`.
+Then list `~/.agents/skills`. On Windows that is `%USERPROFILE%\.agents\skills`.
+
+| What you find | What to do |
+|---|---|
+| Missing or empty | Fresh install. Continue. |
+| Contains `.vskills-manifest.json` | Already managed. In step 4 run `update` in place of `init`. |
+| Skills but no manifest | Compare the folder names with [the skills](#the-skills). If any match, ask the user before step 4. Non-interactive `init` replaces same-named skills after backing them up, and `list` does not warn about them. |
+
+**2. Get the source.** Clone to a permanent location, or fast-forward an
+existing clone. If you already have this repo checked out, use that checkout.
+
+```bash
+git clone https://github.com/vraj-ai/skills.git ~/.agents/vskills
+cd ~/.agents/vskills
+```
+
+**3. Choose where skills are linked.** Skills are copied to `~/.agents/skills`
+and linked into each folder in `targets`. The default is Claude Code only.
+
+| Harness | What it needs |
+|---|---|
+| Claude Code | Nothing. `~/.claude/skills` is the default target. |
+| Codex, OpenCode | Nothing. Both [read](https://developers.openai.com/codex/skills) `~/.agents/skills` [directly](https://opencode.ai/docs/skills). |
+| Cursor | Nothing if `~/.claude/skills` is a target, because Cursor [loads it too](https://cursor.com/docs/skills). |
+| Anything else | Find its user-level skills folder in its own docs and add it as a target. Don't guess the path. |
+
+To add a target, merge a `targets` list into
+`~/.agents/skills/.vskills-config.json`. Keep every key already there. Use
+absolute paths, and keep `~/.claude/skills` in the list if you still want it.
+
+```json
+{ "targets": ["/home/you/.claude/skills", "/home/you/.other-agent/skills"] }
+```
+
+**4. Install the catalogue.** From the clone:
+
+```bash
+node bin/vskills.js init --yes        # or: node bin/vskills.js update
+node bin/vskills.js doctor --offline
+```
+
+`--yes` skips the menu, installs the recommended set and replaces same-named
+skills after a backup. If step 1 found a conflict the user wants to keep, stop
+and report it before running this.
+
+Pass: doctor exits 0 and its summary says `0 issues`.
+
+**5. Install the companion packs.** `/reframe` and several steps inside `/ship`
+come from here. This clones four public repos into `~/.agents/packs`. Tell the
+user first, and skip it if they only want the core.
+
+```bash
+node ~/.agents/skills/setup-vskills/scripts/install-packs.mjs
+node ~/.agents/skills/setup-vskills/scripts/install-packs.mjs --check
+```
+
+Pass: `--check` ends with `0 issues`. A line such as `skipped, pstack owns /tdd`
+is normal. If Claude Code already has the pstack plugin, ask which copy to keep.
+
+**6. Put `vskills` on the PATH.** `/ship`, `/snapshot`, `/resume-work` and
+`/land` call it to save and check their records.
+
+```bash
+npm install -g .
+vskills --version
+```
+
+This links to the clone, so leave the clone in place. If the global folder isn't
+writable, report that rather than using `sudo`. `node <clone>/bin/vskills.js`
+accepts the same arguments.
+
+**7. Verify.** Run `vskills doctor --full`. If step 5 was skipped, run
+`vskills doctor` instead and leave `reframe` out of the list below. Then have the user reload the agent
+and confirm these appear: `setup-vskills`, `catchup`, `reframe`, `ship`,
+`snapshot`, `resume-work`, `land`, `calibrate`. Doctor checks files and links.
+Only the reloaded agent can show that the skills were discovered. If the harness
+has no skill loader, tell it to read `~/.agents/skills/<name>/SKILL.md` and
+follow it.
+
+**8. Agree on defaults.** Follow
+[personalize.md](delivery/ship-record/references/personalize.md): offer one short
+proposal covering planning, updates, delivery and other agents. Save it only if
+the user accepts. Skipping is fine.
+
+**9. Report.** Keep it short:
+
+- Source commit, `vskills --version`, and the doctor summary line
+- Folders linked, and any conflicts left alone
+- Anything skipped or unverified, including discovery after the reload
+- The four paths from [the workflow](#the-workflow), so the user knows what to type
+
+## Set up a project
+
+Skills are installed once per machine. Each project then needs its own facts:
+how to build it, test it and prove that it works. This applies to a new or an
+existing repo in any language. Open the project and run:
+
+```
+/setup-vskills project
+```
+
+The agent finds your build, test and lint commands and your tracker. It then
+proposes the following and waits for approval before writing:
+
+| Piece | Purpose |
+|---|---|
+| `AGENTS.md` | Commands and rules that every agent reads first |
+| `CONTEXT/architecture.md` | Purpose, decisions, invariants and non-goals. You own this file |
+| A `verify-<app>` skill | How to run the app and check it as a user would, made with pstack's `/create-verification-skill` |
+
+Existing files are preserved. An agent without the skill loaded can follow
+[project.md](standalone/setup-vskills/references/project.md) directly. Check the
+result with `vskills doctor --project`, which reports whether the repo has a
+`verify-*` skill.
 
 ## How `/ship` works
 
@@ -128,7 +259,7 @@ which behavior needs proof. An internal import alone adds no extra steps.
 | Work splits into separate deliveries | `/issues` records each unit with its Verification-command and `verify-<app>` feature. |
 | Building | Use `/poteto-mode` guidance for complex work. Keep coupled changes together. Leave unrelated cleanup alone. |
 | Proving and reviewing | Run the repo checks and verify the real behavior after the final edit. An independent reviewer must cover the patch before landing. |
-| An open PR needs readiness checks | `/land` checks the stack from the bottom up. Each layer needs current evidence. Merging requires explicit authority. |
+| An open PR needs readiness checks | `/land` checks the stack from the bottom up. Each layer needs current evidence. Asking to land it is the approval to merge. |
 
 ### The ship record
 
@@ -150,20 +281,63 @@ action changes. This records the live branch and head, captures dirty paths
 and checks the result. On resume, compare the prior claim with the current
 checkout before attesting again.
 
+### Personal defaults
+
+The first full setup and the first new `/ship` share
+[one short proposal](delivery/ship-record/references/personalize.md): when to
+plan, how much to report, whether to stop locally or at a PR, and whether to use
+other agents. Accept, adjust or skip it. Choices stay in the install config on
+your machine, outside project files, and your current instructions always win.
+See them with `vskills profile workflow` and change them with
+`/setup-vskills profiles`.
+
 ### Stopping and picking up
 
 | You want to | Run | What it does |
 |---|---|---|
-| Stop before done | `/snapshot` | Completes the record from live git and tracker state, then hands back `/resume-work <slug>` |
-| Continue | `/resume-work` | Reuses chat context or reads the record in a fresh chat. Checks live edits and verifies the final work before declaring readiness, even when HEAD and dirty paths match. |
-| Catch up in chat | `/ketchup` | pstack's "what changed since my last message". It writes no record |
+| Stop before done | `/snapshot` | Completes the record from live Git and tracker state, then hands back `/resume-work <slug>`. It never commits or pushes |
+| Continue | `/resume-work` | Reads the record, checks it against live edits, and verifies again before calling anything ready |
+| Remember an old thread | `/catchup` | Summarizes the whole conversation, then stops |
+| See what changed since your last message | `/ketchup` | pstack's in-chat update. It writes no record |
+| Use spare quota before a reset | `/burn-limits` | Asks which provider to use, then plans bounded extra work with room left for review |
 
-Where the record and the repo disagree, the repo wins. Authority the old
-session held (push, merge, comment) expired with it.
+Where the record and the repo disagree, the repo wins. Permission the old
+session held to push, merge or comment expired with it.
+
+### Choosing how much help to use
+
+Run `/setup-vskills profiles` to change the choice later. **Ask each time**
+is the default if you skip setup. The agent explains its classification and
+offers options once per new task. **Solo** keeps work with one agent.
+**Automatic** selects within the models, roles, high-effort settings and
+child limit you approve. Existing independent review requirements still apply.
+
+| Profile | Example | Approach |
+|---|---|---|
+| A | Explain a snippet | Answer directly |
+| B | Fix and verify a bug | One implementer and a resumable record |
+| C | Change access rules or settle a disputed design | Independent patch review, one specialist advisor, or a council of two advisors |
+| D | Implement separate, independently testable changes | Up to five workers and a lead who verifies the result |
+| E | Migrate many independent components | Up to fifteen workers and a separate reviewer of the combined patch |
+
+The [matched pilot](evals/workflow/README.md) found the same shared outcomes
+for solo and two-worker runs on two small edits. Larger teams, councils and
+model choices are heuristics, and the current
+[frontier models](delivery/ship-record/references/models.md) are listed in one place. Even a large change can need just one owner
+when the edits depend on each other. Profiles D and E are authorized swarms:
+the user grants them, each worker gets a bounded assignment, and the lead
+verifies the combined result.
+
+Setup can add a rule to your always-loaded instructions with approval so
+ordinary requests get classified too. Without that rule, use the commands
+above. `vskills profile` shows machine preferences. `vskills profile plan`
+checks the task against the host capabilities supplied by the agent. The
+agent handles questions and dispatch through the host. The CLI never calls
+a model or grants permission to spend.
 
 ### Just one part
 
-Everything above runs inside `/ship`, but each piece also stands alone:
+You can also run one piece of the process by itself:
 
 | Skill | Use it for |
 |---|---|
@@ -243,13 +417,16 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 | Skill | Use when |
 |---|---|
 | [`ship`](delivery/ship/SKILL.md) | A change needs verification and a record you can resume. Choose a task profile and verify the integrated result. |
-| [`land`](delivery/land/SKILL.md) | PRs need driving to merged. Merges only the contiguous verified run, bottom-up, under an explicit grant |
+| [`land`](delivery/land/SKILL.md) | PRs need driving to merged. Merges only the contiguous verified run, bottom-up, once you ask to land them |
 | [`ship-record`](delivery/ship-record/SKILL.md) | You need the shared ship record read or checked: format, fields, and whether it still matches the branch |
 
 **Standalone**
 
 | Skill | Use when |
 |---|---|
+| [`catchup`](standalone/catchup/SKILL.md) | You want a read-only summary of a conversation before deciding whether to continue |
+| [`burn-limits`](standalone/burn-limits/SKILL.md) | Use spare capacity on a current task before a verified reset. Bound parallel work, critique and independent review by time, quota and approved slots |
+| [`calibrate`](standalone/calibrate/SKILL.md) | Review how you work and propose changes grounded in recurring corrections and results |
 | [`snapshot`](standalone/snapshot/SKILL.md) | You're stopping before done. Completes the ship record so a later session needs no fresh recall |
 | [`resume-work`](standalone/resume-work/SKILL.md) | A usage limit reset, a paused task, or work another agent claims it finished. Re-proves the record, then continues at its phase |
 | [`grill`](standalone/grill/SKILL.md) | You want product questions answered without building yet |
@@ -310,7 +487,7 @@ against upstream:
 
 | Pack | What `/ship` uses it for | Source |
 |---|---|---|
-| pstack | `/recall`, `/how`, `/why`, `/teach`, `/architect`, `/interrogate`, `/poteto-mode`, `/ketchup`, verification skills, `/setup-pstack` | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) |
+| pstack | `/recall`, `/how`, `/why`, `/teach`, `/architect`, `/interrogate`, `/poteto-mode`, verification skills, `/setup-pstack`. Also provides `/reframe` and `/ketchup` | [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) |
 | Addy Osmani | Lifecycle skills: spec, TDD, security, performance, and more | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) |
 | Matt Pocock | Engineering and productivity skills | [mattpocock/skills](https://github.com/mattpocock/skills) |
 | caldoai | `/untangle-codebase` only, for scoped cleanup when needed | [caldoai/skills](https://github.com/caldoai/skills) |
@@ -331,9 +508,10 @@ Separately, pinned reference copies of Matt Pocock, Addy Osmani, and Anthropic's
 `frontend-design` live under [`third-party/`](third-party/). `vskills init` and
 `vskills add` do not install those. Provenance is in [VENDORED.md](VENDORED.md).
 
-## Installing with `vskills`
+## CLI reference
 
-Zero runtime dependencies, Node 18 or newer.
+Node 18 or newer. From a clone, `node bin/vskills.js` replaces `npx @vskills/cli`
+and installs exactly what is checked out.
 
 ```bash
 npx @vskills/cli init                    # install the recommended set (default)
@@ -360,7 +538,7 @@ source. A clean result covers the configured catalogue paths.
 For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, local pack edits, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
 
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
-`setup-vskills`, and `ponytail`. Their dependencies bring in `land`,
+`setup-vskills`, `catchup`, `calibrate` and `ponytail`. Their dependencies bring in `land`,
 `ship-record`, `push-handoff` and four principles. On a TTY, `init` shows that set and
 offers to accept it (plain Enter), install everything, or pick names. `--yes`
 and non-TTY runs take the recommended set without asking.
@@ -435,11 +613,29 @@ If npm 12 blocks a GitHub spec with `EALLOWGIT` or `EALLOWREMOTE`, use
 
 ### Keeping it current
 
-- `/setup-vskills` updates the catalogue and all four packs in one go.
-- `npx @vskills/cli list` shows what is installed and what has drifted.
-- `npx @vskills/cli update` refreshes the catalogue and skips anything you edited.
-- `npx @vskills/cli update <skill> --force` overwrites an edited skill, backing
-  up the old copy first.
+`/setup-vskills update` refreshes the catalogue and the packs. By hand:
+
+```bash
+cd ~/.agents/vskills && git pull --ff-only
+node bin/vskills.js update
+node ~/.agents/skills/setup-vskills/scripts/install-packs.mjs
+vskills doctor --full
+```
+
+`update` skips any skill you edited and tells you. To take the new version of
+one, run `node bin/vskills.js update --force <skill>`. Your copy is backed up first.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| A command doesn't appear in the agent | Reload the session, then run `vskills doctor`. If links are healthy, check that the harness reads one of your `targets`. |
+| `/reframe` is missing | The packs aren't installed. Run [step 5](#agent-setup-runbook). |
+| `/catchup` or `/calibrate` is missing | An older npm release was installed. Install from a clone. |
+| `vskills: command not found` | Run `npm install -g .` in the clone, or use `node bin/vskills.js`. |
+| Doctor says `source: differs from main` | Your copy and `main` differ. Update if you didn't intend that. |
+| A skill is reported as drifted | You edited it. Nothing is wrong, and `update` will leave it alone. |
+| Pack links are missing | `node ~/.agents/skills/setup-vskills/scripts/install-packs.mjs --repair-links` |
 
 Inside T3 Code, `/ship` uses native child tasks, PR links and watches, and
 browser evidence. Other hosts use their own native capabilities and say so
@@ -449,7 +645,7 @@ when one is missing.
 
 Prove a change before calling it done. This is what the project-local
 `.cursor/skills/verify-skills` skill runs, and a model's verdict is not a pass.
-Open a ready-to-review PR. Self-merge stays off.
+Open a ready-to-review PR. Merging waits until the owner asks to land it.
 
 ```bash
 node scripts/validate-skills.mjs && npm test

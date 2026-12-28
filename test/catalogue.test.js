@@ -10,6 +10,9 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const EXPECTED_KEPT = new Set([
   'ship',
+  'catchup',
+  'calibrate',
+  'burn-limits',
   'grill',
   'issues',
   'snapshot',

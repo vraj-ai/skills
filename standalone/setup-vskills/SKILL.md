@@ -1,7 +1,7 @@
 ---
 name: setup-vskills
-version: 3.5.0
-description: Sets up vskills on a machine or project, installs or updates skills and packs, checks health with vskills doctor, repairs missing harness links and configures task profiles or setup-pstack model routing.
+version: 3.7.0
+description: Sets up vskills on a machine or project, installs or updates skills and packs, checks health with vskills doctor, repairs missing harness links and personalizes the shipping workflow, task profiles and model routing preferences, including setup-pstack.
 dependencies: [ship-record]
 recommended: true
 argument-hint: "[check | install | update | project | profiles] [scope]"
@@ -13,16 +13,19 @@ Follow the requested scope. A status check is read-only. A machine update leaves
 
 ## Teach the daily workflow
 
-On first setup or onboarding, show the user these four examples. Explain that the agent handles supporting skills internally.
+On first setup or onboarding, show the user these examples. Explain that the agent handles supporting skills internally.
 
 | Command | What happens |
 |---|---|
 | `/ship fix duplicate invoices` | Classify the work, implement and verify up to the authorized endpoint. |
-| `/land 42` | Check PR readiness. Merge only with explicit authority. |
+| `/land 42` | Clear checks, conflicts and review threads, then merge. The request to land is the approval. |
 | `/snapshot invoices` | Save the current phase, evidence and next action locally. |
 | `/resume-work invoices` | Reconcile the saved state and verify current work before declaring readiness. |
+| `/catchup` | Recap an old thread, then stop. |
+| `/reframe <rough idea>` | Teach the right terms and rewrite the request. Needs the pstack pack. |
+| `/calibrate` | Propose workflow changes from repeated corrections. |
 
-Offer [task profiles](references/profiles.md) and ask whether to choose each time, stay solo or use validated automatic defaults. Without a saved preference, tasks requiring a plan default to asking. Offer the always-loaded rule for ordinary questions too. Do not prompt on status checks or routine updates.
+On first full setup after installation, or for `/setup-vskills profiles`, use [personal setup](references/profiles.md). Follow ship-record's `references/personalize.md` once, just as on first ship. Reuse approved choices. Show only commands that are installed. Do not prompt on status checks or routine updates.
 
 ## Check the machine
 

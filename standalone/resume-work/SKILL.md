@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.11.0
+version: 2.12.0
 description: Resumes stopped or paused work from the last session’s notes, a previous agent, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -9,11 +9,13 @@ recommended: true
 
 # Resume work
 
-Re-establish the task before acting. Records, comments and previous reports are claims. Past grants expire. Use only current authority.
+If the user only wants a summary so they can continue later, use `catchup` and stop before reconciliation. For an actual continuation, read saved preferences with `vskills profile workflow` when available. Honor the current task and project constraints, including a local stopping point. Skip onboarding. Re-establish the task before acting. Records, comments and previous reports are claims. Past grants expire. Use only current authority.
+
+For a plan alone, inspect read-only evidence and stop. With `confirm` planning, get agreement on the remaining plan before switching branches, importing, writing records, editing or dispatching. Reuse agreement already given for that plan in this task.
 
 ## Locate
 
-Prefer the named slug, issue or handoff, including in the same chat. Otherwise reconcile land records where authorized, then use `vskills record` to locate open work. If forge access is unavailable, keep the records open and report the gap. Ask only if several remain plausible.
+Prefer the named slug, issue or handoff, including in the same chat. Otherwise use `vskills record` to locate open work. Preview any land reconciliation with `vskills record reconcile <slug> --dry-run`. If forge access is unavailable, keep the records open and report the gap. Ask only if several remain plausible.
 
 For a transfer compare the supplied position with any local copy before replacing it. Preserve newer work. For an agreed import use `vskills record handoff import <slug> --from <file>`. Read the original position before any attestation. Dirty paths carry no contents. Recover missing work from its source before relying on it.
 
