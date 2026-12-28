@@ -48,6 +48,7 @@ test('approved profile onboarding names the four daily commands and leaves exist
   assert.match(rule, /references\/profiles\.md/);
   assert.ok(agents.includes(rule));
   assert.match(rule, /solo Small/);
+  assert.match(rule, /solo Medium.*defer only the record/);
   assert.match(rule, /immediately with `\/snapshot`/);
   for (const name of ['ship', 'land', 'snapshot', 'resume-work']) assert.ok(agents.includes('/' + name));
   await fs.writeFile(file, 'existing rules\n');

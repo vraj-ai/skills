@@ -1,6 +1,6 @@
 ---
 name: setup-vskills
-version: 3.7.0
+version: 3.8.0
 description: Sets up vskills on a machine or project, installs or updates skills and packs, checks health with vskills doctor, repairs missing harness links and personalizes the shipping workflow, task profiles and model routing preferences, including setup-pstack.
 dependencies: [ship-record]
 recommended: true
@@ -22,7 +22,7 @@ On first setup or onboarding, show the user these examples. Explain that the age
 | `/snapshot invoices` | Save the current phase, evidence and next action locally. |
 | `/resume-work invoices` | Reconcile the saved state and verify current work before declaring readiness. |
 | `/catchup` | Recap an old thread, then stop. |
-| `/reframe <rough idea>` | Teach the right terms and rewrite the request. Needs the pstack pack. |
+| `/vframe <rough idea>` | Explain the terms and rewrite the request. Choose quick, standard or deep, or let the skill decide. |
 | `/calibrate` | Propose workflow changes from repeated corrections. |
 
 On first full setup after installation, or for `/setup-vskills profiles`, use [personal setup](references/profiles.md). Follow ship-record's `references/personalize.md` once, just as on first ship. Reuse approved choices. Show only commands that are installed. Do not prompt on status checks or routine updates.

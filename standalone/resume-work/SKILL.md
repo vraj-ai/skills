@@ -1,6 +1,6 @@
 ---
 name: resume-work
-version: 2.12.0
+version: 2.13.0
 description: Resumes stopped or paused work from the last session’s notes, a previous agent, handoff or usage limit reset. Verifies an earlier agent’s claims against the current worktree and continues at the unfinished phase.
 dependencies: [ship, snapshot, ship-record, principle-evidence-over-report]
 argument-hint: "[record slug, issue, or task]"
@@ -29,7 +29,7 @@ Read the record, `git status -sb` and recent history. Compare the original branc
 
 Even with the same HEAD and dirty paths, file contents can change during a pause. Inspect the actual edits, including staged and relevant untracked files. Treat a recorded pass as historical.
 
-For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends.
+For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends. Carry forward the issue's repair rounds, consecutive stalls and last evidence. Reconstruct missing counts from prior attempts before retrying.
 
 ## Continue
 

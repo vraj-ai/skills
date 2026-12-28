@@ -23,7 +23,7 @@ Explain what will happen on the user's actual task. Use their words. Let them ch
 - **delivery** — `local` stops after local verification and review, before publishing. `pr` targets a verified ready-to-review PR within current authority. Neither grants permission to publish, merge, deploy or spend.
 - **routing** — Keep existing choices unless changed explicitly. Offer solo, ask per task or automatic within approved limits. For automatic routing, inspect live roles, provider/model IDs, effort and child slots first. Use the [task planner](profiles.md) to choose feasible assignments. Preserve repo review gates. A saved preference never authorizes a swarm.
 
-On a rough or spoken request, translate symptoms into testable requirements internally. Distinguish alternative causes before selecting a technique. Preserve constraints, correct obvious dictation errors and clarify material ambiguity. Use pstack's `reframe` for an explicit vocabulary lesson or rewritten brief when available. A rewrite alone starts no implementation.
+On a rough or spoken request, translate symptoms into testable requirements internally. Distinguish alternative causes before selecting a technique. Preserve constraints, correct obvious dictation errors and clarify material ambiguity. For a requested vocabulary lesson or rewrite, use `vframe` when installed. Honor an explicit choice of pstack's `reframe`. A rewrite alone starts no implementation.
 
 ## Save only by agreement
 

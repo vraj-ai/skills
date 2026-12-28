@@ -2,7 +2,9 @@
 
 One markdown file per recorded task at `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md`. It sits inside git's own directory, so it is never committed, never shows in a diff, and every worktree of the repo sees it. `<slug>` is the issue number or a short kebab-case name for the objective.
 
-The delivery skills share this file. A solo Small fix may skip it through single-PR readiness. It is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
+The delivery skills share this file. For a single PR or local work, a solo Small fix or straightforward solo Medium task can defer a new record through readiness. Medium still requires profile planning. Create and checkpoint a record before a pause, handoff to another owner, blocker report, agent dispatch, meaningful increase in complexity, PR repair, watch, stack or merge. Preserve any existing record.
+
+The record is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
 
 ## Shape
 
@@ -35,7 +37,7 @@ Grill answers, as the decisions the user made.
 Unresolved decisions, blockers, and assumptions a fresh agent could get wrong.
 ```
 
-The tool maintains Updated, Peak and each Verdicts row. `verdict add` writes one row per PR and preserves surrounding prose. Use one value per field. Small work starts at build or later. Raise Size before context, design or issues. Preserve original stack base/head pairs and outstanding review requirements in Work, including across compaction.
+The tool maintains Updated, Peak and each Verdicts row. `verdict add` writes one row per PR and preserves surrounding prose. Use one value per field. Small work starts at build or later. Raise Size before context, design or issues. Carry any active repair counts (total rounds and consecutive stalls) and the last evidence in Work. Preserve original stack base/head pairs and outstanding review requirements in Work, including across compaction.
 
 ## Rules
 

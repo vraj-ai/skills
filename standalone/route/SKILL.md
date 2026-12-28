@@ -1,6 +1,6 @@
 ---
 name: route
-version: 1.8.0
+version: 1.9.0
 description: Answers which skill fits a task, where to start and what the user should run next in the pipeline. Maps intent to a vskills entry point or sequence and returns a paste-ready invocation. Routing alone starts no work.
 disable-model-invocation: true
 dependencies: [ship-record]
@@ -12,7 +12,7 @@ recommended: false
 
 Recommend how to proceed and stop. Leave execution to the chosen workflow.
 
-For a recap or calibration request recommend `catchup` or `calibrate` directly and stop. For other task choices use `vskills profile plan` and ship-record's `references/profiles.md` to
+For a recap, calibration or rewrite alone recommend `catchup`, `calibrate` or `vframe` directly and stop. For other task choices use `vskills profile plan` and ship-record's `references/profiles.md` to
 recommend A for a direct answer, B for solo delivery, C for independent
 review, advice or a council, D for separate worker assignments or E for
 parallel work with integrated review. For an unset preference explain the
@@ -24,6 +24,7 @@ Use the specialist table when the user requests just one part.
 
 | Intent | Skill |
 |---|---|
+| Find the technical terms for a rough idea and rewrite the request | `vframe` |
 | Unclear or consequential product/design choice | `grill` |
 | Turn an agreed outcome into tracker work | `issues` |
 | Build a feature, fix, or referenced issue end to end, from context through design, issues, build, and land | `ship` |

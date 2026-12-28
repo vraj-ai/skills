@@ -1,6 +1,7 @@
 {
   "counts": {"pstack": 60, "addyosmani": 26, "mattpocock": 39},
   "reverse": [
+    {"prompt":"/reframe", "expect":"reframe"},
     {"prompt":"Use poteto mode for a rigorous engineering investigation", "expect":"poteto-mode"},
     {"prompt":"Audit accessibility with screen readers and keyboard focus", "expect":"accessibility-engineering"},
     {"prompt":"Use wayfinder to map decisions for a huge chunk of work", "expect":"wayfinder"},

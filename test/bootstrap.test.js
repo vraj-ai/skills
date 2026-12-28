@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdtemp, readdir, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 
 const execFileAsync = promisify(execFile);
@@ -66,7 +66,7 @@ test('init on a fresh HOME with no install root yet succeeds and installs the re
     // count-only check passed even when zero skills were installed.
     const entries = await readdir(path.join(fakeHome, '.agents', 'skills'), { withFileTypes: true });
     const installed = new Set(entries.filter((e) => !e.name.startsWith('.')).map((e) => e.name));
-    for (const name of ['ship', 'grill', 'issues', 'snapshot']) {
+    for (const name of ['ship', 'grill', 'issues', 'snapshot', 'vframe']) {
       assert.ok(installed.has(name), `expected recommended skill "${name}" to be installed, got: ${[...installed].sort().join(', ')}`);
     }
   } finally {
@@ -97,5 +97,28 @@ test('a second init run honours the persisted selection and is a no-op with zero
     assert.ok(installed.has('ship'), `named skill "ship" went missing on the second run, got: ${[...installed].sort().join(', ')}`);
   } finally {
     await rm(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('vframe installs and updates independently beside an existing reframe skill', async t => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'vskills-vframe-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const root = path.join(home, '.agents', 'skills');
+  const companion = path.join(home, 'pstack');
+  const original = path.join(root, 'reframe');
+  await mkdir(root, { recursive: true });
+  await mkdir(companion);
+  await writeFile(path.join(companion, 'SKILL.md'), 'external');
+  await symlink(companion, original, 'junction');
+  for (const action of ['add', 'update']) {
+    await execFileAsync(process.execPath, [binPath, action, 'vframe'], { env });
+    assert.equal(await realpath(original), await realpath(companion));
+    assert.equal(await readFile(path.join(original, 'SKILL.md'), 'utf8'), 'external');
+    const installed = path.join(home, '.claude', 'skills', 'vframe');
+    for (const file of ['SKILL.md', 'LICENSE']) {
+      const source = path.resolve(__dirname, '..', 'standalone', 'vframe', file);
+      assert.equal(await readFile(path.join(installed, file), 'utf8'), await readFile(source, 'utf8'));
+    }
   }
 });

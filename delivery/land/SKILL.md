@@ -1,6 +1,6 @@
 ---
 name: land
-version: 2.4.2
+version: 2.5.0
 description: Checks readiness of an open PR or stack, handles conflicts, stale approvals, failing checks and review threads, and watches CI when requested. For overnight requests to merge everything by morning, stops at the first unready PR. Merges only the verified bottom-up run with authority.
 dependencies: [push-handoff, ship-record, principle-evidence-over-report, principle-independent-verdict, principle-bounded-repair, principle-real-artifact]
 argument-hint: "[PR-or-stack]"
@@ -13,9 +13,11 @@ Drive open PRs to merge-ready. When the user asks to land a PR or stack, that re
 
 ## Work bottom-up
 
-Reuse ship's current task choice, including solo Small. For a new request follow ship-record's `references/profiles.md` and `vskills profile plan` with kind `land`. Ask when unset. Classify repairs as delivery. Only the lead opens or stacks PRs and merges the stack bottom-up. Integrate or supersede any worker PR before landing.
+Reuse ship's current task choice, including solo Small or Medium. For a new request follow ship-record's `references/profiles.md` and `vskills profile plan` with kind `land`. Ask when unset. Classify repairs as delivery. Only the lead opens or stacks PRs and merges the stack bottom-up. Integrate or supersede any worker PR before landing.
 
-Read live dependencies, base and head SHAs, conflicts, threads, required checks and original approvals. Compare them with Git. Repeat on resume. Readiness requires current independent approval, green required checks, resolved threads and no conflicts. For readiness only on a single PR from a solo Small fix without a record, create none. Otherwise reuse or create the record per ship-record's `references/record.md` in Phase land. Require a successful checkpoint before merge, watch, stack or repair. Merge only on a stored `verdict check`.
+Read live dependencies, base and head SHAs, conflicts, threads, required checks and original approvals. Compare them with Git. Repeat on resume. Readiness requires current independent approval, green required checks, resolved threads and no conflicts.
+
+Check record eligibility in ship-record's `references/record.md`. For readiness only on a single PR from an eligible solo Small fix or straightforward solo Medium task without a record, create none. Otherwise reuse or create the record in Phase land. Require a successful checkpoint before merge, watch, stack or repair. Merge only on a stored `verdict check`.
 
 Starting at the lowest unmerged PR, evaluate one layer at a time. Only the contiguous verified run is eligible. Stop at the first gap (the ceiling). Leave that layer and everything above untouched when authority or review is missing.
 
@@ -40,7 +42,7 @@ The checker compares the recorded patch with the live PR. Only exit 0 with `verd
 
 ## Clear and land
 
-- Name conflicts, red checks, unresolved review threads and new complexity in the diff. Reuse ship's diff review for the same patch. For authorized repairs, rebase on the actual base, reproduce failures locally where possible, address feedback with evidence and resolve only covered threads. Reverify changes and obtain fresh review. Change hypothesis after two identical failures. Stop after three failed rounds.
+- Name conflicts, red checks, unresolved review threads and new complexity in the diff. Reuse ship's diff review for the same patch. For authorized repairs, rebase on the actual base, reproduce failures locally where possible, address feedback with evidence and resolve only covered threads. Reverify changes and obtain fresh review. Follow `principle-bounded-repair`, carrying forward the issue's total rounds and consecutive stalls from ship.
 - For an authorized merge or monitoring request, wait for required checks with the host watcher (in T3 Code use `watch_pull_request` and end the turn). Recheck after any wait or push. For readiness only, report pending checks without waiting.
 - For stacks, follow [stack replay](references/stack.md) before the first merge or rewrite and after each parent lands.
 - Merge one PR at a time with current authority, targeting the verified head. Confirm the forge reports merged into trunk. A queued merge remains pending. Diagnose stalls before retrying.

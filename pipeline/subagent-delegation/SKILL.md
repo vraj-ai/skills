@@ -1,6 +1,7 @@
 ---
 name: subagent-delegation
-version: 1.1.1
+version: 1.2.0
+dependencies: [principle-bounded-repair]
 description: "Fan work out to subagents safely — delegate independent packages to workers without losing ownership: draw provably disjoint lanes, write the full lane brief, order dependent tickets into waves, and keep the parent as the sole owner-gatekeeper that re-runs every gate and performs every commit and tracker write. Use when delegating parallel or batch work is explicitly authorized, when an authorized ticket range has a dependency graph, when workers share one git checkout, or when any agent or human may be writing the same tree concurrently."
 recommended: false
 ---
@@ -170,9 +171,7 @@ Baseline once, before Wave 1, and carry `BASELINE GREEN` and `OUT OF SCOPE FAILU
 
 Stop the whole batch and report when any of these occur:
 
-- A ticket fails the parent gate past its repair budget (default: five meaningful attempts;
-  "meaningful" means new information each time -- identical failures do not count. See
-  `delivery-constraints`).
+- A ticket exhausts its `principle-bounded-repair` budget. Carry the counts across workers and parent verification. Count each attempted fix once.
 - The broad suite goes red and you cannot attribute it to one ticket.
 - A ticket's real blockers turn out to differ from its `Blocked-by` field.
 - A structural prerequisite is missing — a ticket cannot land as specified.

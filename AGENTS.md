@@ -8,11 +8,12 @@ Asked to install or set up vskills for someone? Follow the [agent setup runbook]
 
 - `/ship` owns delivery through a verified, ready-to-review PR. Apply pstack `/poteto-mode` inside complex deliveries. Keep pstack installed separately and out of this repo. `/route` recommends one entry point.
 - Use `/burn-limits` for bounded extra work before a reset or on request. Ask which provider to use if unspecified for this run. Verify its actual windows and preserve review capacity.
+- Use `/vframe` for terminology and rewrites. Honor an explicit request for pstack's original `/reframe`.
 - Use `/grill` for product questions alone, `/issues` to queue agreed work. Name the relevant `verify-<app>` feature in Verification.
 - `/land` checks PR readiness and merges when the owner asks to land. Unrequested self-merge is off (fleet ADR 0003).
 - `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it. Use `/catchup` for a read-only recap of an old thread and `/calibrate` for workflow recommendations.
 
-Follow ship-record's `references/profiles.md` for task choices and `references/models.md` for the current roster. A solo Small fix can skip planning and the record through single-PR readiness. Save-only requests proceed immediately. Preferences grant no spend, merge or swarm authority.
+Follow ship-record's `references/profiles.md` for task choices and `references/models.md` for the current roster. A solo Small fix can skip profile planning and the record through single-PR readiness. Straightforward solo Medium work may defer only the record under `/ship` rules. Save-only requests proceed immediately. Preferences grant no spend, merge or swarm authority.
 
 ## Verify
 

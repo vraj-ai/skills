@@ -2,7 +2,8 @@
 
 The lead classifies each new request, including ordinary questions. A solo
 Small delivery may skip this plan and the ship record through single-PR
-readiness per `/ship`. A direct save uses A immediately, even when unset. Run this
+readiness per `/ship`. A straightforward solo Medium may defer the record only.
+A direct save uses A immediately, even when unset. Run this
 once across skill transitions. Reconsider before expanding scope or adding
 agents. A worker stays within its assignment and never delegates.
 
@@ -68,7 +69,7 @@ without approval.
 | Profile | What to do |
 |---|---|
 | A | Answer directly with the current model. No delivery record for a disposable answer. Save-only requests use the normal snapshot procedure. |
-| B | One implementer owns the record, checks and handoff. Preserve all required review gates. |
+| B | One implementer owns the checks, handoff and any required record. Preserve all required review gates. |
 | C | For high risk, obtain independent review of the actual patch. For a specialist question, ask one read-only advisor. For a contested decision, obtain two independent read-only opinions as a council. Give each the same facts and different concerns. Compare evidence, resolve disagreement or surface the user decision. Advice never counts as patch approval. Reclassify implementation once the decision is settled. |
 | D | Assign up to five independent workers. Keep coupled work with the lead. |
 | E | For more than five assignments or high-risk parallel work, use up to fifteen workers and reserve a separate reviewer for the integrated patch. |
@@ -77,7 +78,7 @@ Use the returned counts as ceilings, including a reserved reviewer. Sequence
 remaining assignments within the approved total or keep them with the lead.
 Give workers scope, constraints and checks. Verify their actual changes, run
 the integrated checks and preserve independent review. Record the choice,
-reason and verification in Work for delivery. Never carry a one-time grant
+reason and verification in Work when recording delivery. Never carry a one-time grant
 across a handoff.
 
 The matched pilot had one run per setup. Solo and two-worker teams all passed

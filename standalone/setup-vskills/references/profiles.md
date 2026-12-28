@@ -8,7 +8,7 @@ Use the following details when the user wants routing.
 | Profile | When to suggest it |
 |---|---|
 | A | Direct answer from the current model |
-| B | Solo delivery with verification and a record unless the Small exception applies |
+| B | Solo delivery with verification and a record when required by `/ship` |
 | C | One independent reviewer for risk, one advisor for expertise, or a two-advisor council for a disputed design |
 | D | Up to five workers with independent assignments |
 | E | Up to fifteen workers plus an independent reviewer for larger or high-risk parallel work |
@@ -50,7 +50,8 @@ and automatic coverage depends on the host loading the instructions.
 > Classify each new request once with ship-record's `references/profiles.md`.
 > Answer direct questions inline. Use `/ship` for delivery and `/land` for PR
 > readiness. Honor the current task choice across both. A solo Small fix may
-> skip planning and the record through single-PR readiness. Save unfinished
+> skip profile planning and the record through single-PR readiness. Straightforward
+> solo Medium work may defer only the record under `/ship` rules. Save unfinished
 > work immediately with `/snapshot`. Use `/resume-work` to reconcile before
 > continuing. Saved preferences and handoffs never grant permission.
 

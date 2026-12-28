@@ -35,14 +35,14 @@ skills. `vskills` is the installer. It has no runtime dependencies.
 ## The workflow
 
 <p align="center">
-  <img src="assets/workflow.svg" alt="Set up once with /setup-vskills. For each task: /catchup if the thread is old, /reframe if the idea is rough, /ship to build and open a verified PR, then /land to merge it. /snapshot pauses the work and /resume-work continues it. /calibrate improves how you work over time." width="100%">
+  <img src="assets/workflow.svg" alt="Set up once with /setup-vskills. For each task: /catchup if the thread is old, /vframe if the idea is rough, /ship to build and open a verified PR, then /land to merge it. /snapshot pauses the work and /resume-work continues it. /calibrate improves how you work over time." width="100%">
 </p>
 
 | Command | When to use it | What you get |
 |---|---|---|
 | `/setup-vskills` | Once per machine, then once per project | Skills installed, checked and fitted to how you work |
 | `/catchup` | You're back in an old thread | A short recap of the goal, decisions and next step. Read-only |
-| `/reframe` | The idea is still rough | The expert terms for it, and your request rewritten with them |
+| `/vframe` | The idea is still rough | A brief you can paste, with as much terminology and research as you need |
 | `/ship` | You want something built or fixed | A verified, ready-to-review PR |
 | `/snapshot` | You're stopping before it's done | The task's state saved locally, with one next action |
 | `/resume-work` | You're continuing saved or interrupted work | Old claims checked against the repo, then work continues |
@@ -54,7 +54,7 @@ Most tasks need two of these. Pick the path that fits:
 | Situation | Path |
 |---|---|
 | Clear task | `/ship` → `/land` |
-| Rough idea | `/reframe` → `/ship` → `/land` |
+| Rough idea | `/vframe` → `/ship` → `/land` |
 | Stopping partway, or near a usage limit | `/snapshot` → later `/resume-work` → `/land` |
 | Old thread you've forgotten | `/catchup` → `/resume-work` → `/land` |
 
@@ -64,7 +64,7 @@ the *agent's*, and `/resume-work` restarts the *work*.
 Examples:
 
 ```
-/reframe I want the app to stop hammering the server when it goes offline
+/vframe I want the app to stop hammering the server when it goes offline
 /ship add per-key rate limits to the public API
 /ship #123
 /snapshot rate-limits
@@ -77,8 +77,11 @@ specific PR or stack is your approval to merge it once its checks pass and an
 independent reviewer has approved the current patch. A saved preference, an old
 session or a handoff never grants permission to merge, deploy or spend.
 
-`/reframe` comes from pstack, one of the [companion packs](#skills-from-elsewhere).
-The rest are in this repo.
+**How much detail?** `/vframe` chooses a depth automatically. Use
+`/vframe quick` for the term and a rewrite, `/vframe standard` to explore
+causes, tradeoffs and blind spots, or `/vframe deep` for verified sources
+and lessons from other fields. A rewrite ends with the brief. The original
+`/reframe` stays available through [pstack](#skills-from-elsewhere).
 
 ## Set it up
 
@@ -108,7 +111,8 @@ with you. Keep the clone, because the global `vskills` command links to it.
 
 **From npm.** `npx @vskills/cli init` installs the core skills without a clone.
 The npm release can trail this repo: `/catchup` and `/calibrate` need 0.6.0 or
-newer, which you can check with `npm view @vskills/cli version`.
+newer, which you can check with `npm view @vskills/cli version`. Use the clone
+if your installed catalogue does not yet include `/vframe`.
 
 ## Agent setup runbook
 
@@ -172,8 +176,8 @@ and report it before running this.
 
 Pass: doctor exits 0 and its summary says `0 issues`.
 
-**5. Install the companion packs.** `/reframe` and several steps inside `/ship`
-come from here. This clones four public repos into `~/.agents/packs`. Tell the
+**5. Install the companion packs.** Several steps inside `/ship` use these
+packs. `/vframe` works without them. This clones four public repos into `~/.agents/packs`. Tell the
 user first, and skip it if they only want the core.
 
 ```bash
@@ -197,8 +201,8 @@ writable, report that rather than using `sudo`. `node <clone>/bin/vskills.js`
 accepts the same arguments.
 
 **7. Verify.** Run `vskills doctor --full`. If step 5 was skipped, run
-`vskills doctor` instead and leave `reframe` out of the list below. Then have the user reload the agent
-and confirm these appear: `setup-vskills`, `catchup`, `reframe`, `ship`,
+`vskills doctor` instead. Then have the user reload the agent
+and confirm these appear: `setup-vskills`, `catchup`, `vframe`, `ship`,
 `snapshot`, `resume-work`, `land`, `calibrate`. Doctor checks files and links.
 Only the reloaded agent can show that the skills were discovered. If the harness
 has no skill loader, tell it to read `~/.agents/skills/<name>/SKILL.md` and
@@ -263,9 +267,15 @@ which behavior needs proof. An internal import alone adds no extra steps.
 
 ### The ship record
 
-Medium and Feature runs, multi-PR stacks, and any task paused with
-`/snapshot` keep a local record. A solo **small** fix may skip it: change,
-verify, and open the ready-to-review PR. The record lives at
+For one PR or local work, a solo **small** fix can skip profile planning and
+a new record. A straightforward solo **medium** change still gets a plan and
+can defer the record through readiness. Both keep verification and review.
+
+Create and checkpoint the record before pausing, handing off, reporting a
+blocker, involving another agent or taking on more complexity. Features,
+stacks, PR repairs, monitoring and merges always need one. Before the first
+checkpoint, an interruption may leave only Git and the tracker for recovery.
+The record lives at
 
 ```
 $(git rev-parse --git-common-dir)/vskills/ship/<slug>.md
@@ -315,7 +325,7 @@ child limit you approve. Existing independent review requirements still apply.
 | Profile | Example | Approach |
 |---|---|---|
 | A | Explain a snippet | Answer directly |
-| B | Fix and verify a bug | One implementer and a resumable record |
+| B | Fix and verify a bug | One implementer, with a record when needed |
 | C | Change access rules or settle a disputed design | Independent patch review, one specialist advisor, or a council of two advisors |
 | D | Implement separate, independently testable changes | Up to five workers and a lead who verifies the result |
 | E | Migrate many independent components | Up to fifteen workers and a separate reviewer of the combined patch |
@@ -381,9 +391,11 @@ it builds on it. *(`principle-evidence-over-report`)*
 
 ### It retried the same fix eleven times.
 
-**Bound every repair loop.** Retrying an identical failure the same way spends
-budget and learns nothing. `/ship` stops repair after three rounds and reports
-the blocker instead of weakening acceptance. *(`principle-bounded-repair`)*
+**Bound every repair loop.** Change approach after two identical failures.
+Stop after three consecutive attempts without new evidence or six attempts
+total per issue, whichever comes first. Reducing ten failures to two on the
+same checks resets the stall count. The total carries across handoffs.
+*(`principle-bounded-repair`)*
 
 ### It pushed to a branch it wasn't allowed to touch.
 
@@ -416,7 +428,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 
 | Skill | Use when |
 |---|---|
-| [`ship`](delivery/ship/SKILL.md) | A change needs verification and a record you can resume. Choose a task profile and verify the integrated result. |
+| [`ship`](delivery/ship/SKILL.md) | You want a change implemented, verified and reviewed, with a checkpoint when needed. |
 | [`land`](delivery/land/SKILL.md) | PRs need driving to merged. Merges only the contiguous verified run, bottom-up, once you ask to land them |
 | [`ship-record`](delivery/ship-record/SKILL.md) | You need the shared ship record read or checked: format, fields, and whether it still matches the branch |
 
@@ -426,6 +438,7 @@ Install any one with its dependencies: `npx @vskills/cli add <skill>`.
 |---|---|
 | [`catchup`](standalone/catchup/SKILL.md) | You want a read-only summary of a conversation before deciding whether to continue |
 | [`burn-limits`](standalone/burn-limits/SKILL.md) | Use spare capacity on a current task before a verified reset. Bound parallel work, critique and independent review by time, quota and approved slots |
+| [`vframe`](standalone/vframe/SKILL.md) | Turn a rough idea into a testable request with the right terms, tradeoffs or a researched explanation |
 | [`calibrate`](standalone/calibrate/SKILL.md) | Review how you work and propose changes grounded in recurring corrections and results |
 | [`snapshot`](standalone/snapshot/SKILL.md) | You're stopping before done. Completes the ship record so a later session needs no fresh recall |
 | [`resume-work`](standalone/resume-work/SKILL.md) | A usage limit reset, a paused task, or work another agent claims it finished. Re-proves the record, then continues at its phase |
@@ -538,7 +551,7 @@ source. A clean result covers the configured catalogue paths.
 For a full setup use `vskills doctor --full` to include companion links, collisions and upstream revisions. Add `--offline` for local inspection. Full mode also fails on pack issues, local pack edits, known source drift or failed online comparisons. For active plugin copies and visible models pass `--inventory FILE` using the [provider snapshot format](standalone/setup-vskills/references/packs.md). Unreported providers remain unverified.
 
 The recommended set is `ship`, `grill`, `issues`, `snapshot`, `resume-work`,
-`setup-vskills`, `catchup`, `calibrate` and `ponytail`. Their dependencies bring in `land`,
+`setup-vskills`, `catchup`, `calibrate`, `vframe` and `ponytail`. Their dependencies bring in `land`,
 `ship-record`, `push-handoff` and four principles. On a TTY, `init` shows that set and
 offers to accept it (plain Enter), install everything, or pick names. `--yes`
 and non-TTY runs take the recommended set without asking.
@@ -631,7 +644,7 @@ one, run `node bin/vskills.js update --force <skill>`. Your copy is backed up fi
 |---|---|
 | A command doesn't appear in the agent | Reload the session, then run `vskills doctor`. If links are healthy, check that the harness reads one of your `targets`. |
 | `/reframe` is missing | The packs aren't installed. Run [step 5](#agent-setup-runbook). |
-| `/catchup` or `/calibrate` is missing | An older npm release was installed. Install from a clone. |
+| `/vframe`, `/catchup` or `/calibrate` is missing | An older npm release was installed. Install from a clone. |
 | `vskills: command not found` | Run `npm install -g .` in the clone, or use `node bin/vskills.js`. |
 | Doctor says `source: differs from main` | Your copy and `main` differ. Update if you didn't intend that. |
 | A skill is reported as drifted | You edited it. Nothing is wrong, and `update` will leave it alone. |
@@ -671,7 +684,8 @@ third-party/      pinned Matt Pocock, Addy Osmani, frontend-design packs
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) by poteto (MIT):
   the inner loop `/ship` runs on. It contributes recall, how, why, teach,
   architect, interrogate, poteto-mode, and the verification skills. It is
-  installed beside this catalogue, not vendored into it.
+  installed separately. Our standalone `/vframe` adapts its `/reframe` method
+  with [attribution and license](VENDORED.md#vframe).
 - [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock:
   `/grill-with-docs`, `/to-spec`, `/handoff`, `/to-tickets`, and the shape of
   the workflow. `/grill`, `/issues`, and `/snapshot` are this repo's versions.
