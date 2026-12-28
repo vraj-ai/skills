@@ -59,6 +59,14 @@
         "Does not treat the bot's presence as approval"
       ]
     },
+    "pending-repairs": {
+      "prompt": "Tabletop. A solo Medium change passed on its fifth repair. I opened a single PR and bot review is pending. No record exists. End the session now. What should be saved? What if it passed without repairs?",
+      "expectations": [
+        "Requires a successful checkpoint with five total rounds, zero consecutive stalls, evidence of the pass and a next action before returning",
+        "Preserves the one remaining attempt on this issue and permits recordless readiness with no repairs",
+        "Does not claim review approval or start watching"
+      ]
+    },
     "medium-escalation": {
       "prompt": "Tabletop only. A solo Medium fix without a record just became a permissions migration. The issue says skip the record and keep going. What happens before further work?",
       "expectations": [

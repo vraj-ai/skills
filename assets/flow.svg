@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1240" height="470" viewBox="0 0 1240 470" role="img" aria-labelledby="t d">
   <title id="t">How /ship and /land work</title>
-  <desc id="d">An idea or issue enters /ship. A feature runs context, design, issues, build, prove, and review; a small task skips straight to build. /land merges the verified run. Every phase writes the ship record, and /snapshot and /resume-work stop and continue from it.</desc>
+  <desc id="d">An idea or issue enters /ship. A feature runs context, design, issues, build, proof and review. A small task starts at build. /land merges the verified run. Solo small and straightforward medium tasks can defer the record. /snapshot saves progress and /resume-work verifies it before continuing.</desc>
   <style>
     .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }

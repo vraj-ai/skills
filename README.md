@@ -273,8 +273,10 @@ can defer the record through readiness. Both keep verification and review.
 
 Create and checkpoint the record before pausing, handing off, reporting a
 blocker, involving another agent or taking on more complexity. Features,
-stacks, PR repairs, monitoring and merges always need one. Before the first
-checkpoint, an interruption may leave only Git and the tracker for recovery.
+stacks, PR repairs, monitoring and merges always need one. If you leave a PR
+open after any repair attempts, save the counts and evidence even when local
+checks passed. Before the first checkpoint, an interruption may leave only
+Git and the tracker for recovery.
 The record lives at
 
 ```

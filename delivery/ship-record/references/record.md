@@ -4,6 +4,8 @@ One markdown file per recorded task at `$(git rev-parse --git-common-dir)/vskill
 
 The delivery skills share this file. For a single PR or local work, a solo Small fix or straightforward solo Medium task can defer a new record through readiness. Medium still requires profile planning. Create and checkpoint a record before a pause, handoff to another owner, blocker report, agent dispatch, meaningful increase in complexity, PR repair, watch, stack or merge. Preserve any existing record.
 
+An open PR with any repair rounds needs a checkpoint before delivery ends, even after a pass. Save total rounds, consecutive stalls and last evidence in Work. With no repairs the deferral can continue through readiness.
+
 The record is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
 
 ## Shape
@@ -37,7 +39,7 @@ Grill answers, as the decisions the user made.
 Unresolved decisions, blockers, and assumptions a fresh agent could get wrong.
 ```
 
-The tool maintains Updated, Peak and each Verdicts row. `verdict add` writes one row per PR and preserves surrounding prose. Use one value per field. Small work starts at build or later. Raise Size before context, design or issues. Carry any active repair counts (total rounds and consecutive stalls) and the last evidence in Work. Preserve original stack base/head pairs and outstanding review requirements in Work, including across compaction.
+The tool maintains Updated, Peak and each Verdicts row. `verdict add` writes one row per PR and preserves surrounding prose. Use one value per field. Small work starts at build or later. Raise Size before context, design or issues. Preserve original stack base/head pairs and outstanding review requirements in Work, including across compaction.
 
 ## Rules
 

@@ -29,11 +29,13 @@ Read the record, `git status -sb` and recent history. Compare the original branc
 
 Even with the same HEAD and dirty paths, file contents can change during a pause. Inspect the actual edits, including staged and relevant untracked files. Treat a recorded pass as historical.
 
-For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends. Carry forward the issue's repair rounds, consecutive stalls and last evidence. Reconstruct missing counts from prior attempts before retrying.
+For drift inspect commits and affected files since the recorded head, plus current issues, PRs, comments and verification. Correct stale claims before checkpointing. Use `/how` only for changed context and `/debug` only for unexplained failures. Reuse prior decisions and dead ends.
 
 ## Continue
 
-If done, report and stop. For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` once on the remaining task. Carry this choice into ship or land. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
+If done, report and stop. For both existing and reconstructed records, carry forward total repair rounds, consecutive stalls and last evidence. Reconstruct missing counts from prior attempts and checkpoint the recovered history before retrying. Flag gaps instead of assuming a fresh budget.
+
+For unfinished work use ship-record's `references/profiles.md` and `vskills profile plan` once on the remaining task. Carry this choice into ship or land. Recheck host limits. Ask when unset. Prior workers, preferences in the record and earlier approvals cannot authorize fresh dispatch.
 
 For context, design, issues, build or review, apply the relevant `/ship` section inline at the first unfinished step. Skip Start because it would route the open record back here. For land use `/land` from live state. Resolve a blocker first. If Next already landed or changed, derive it again.
 

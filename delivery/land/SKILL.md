@@ -42,7 +42,7 @@ The checker compares the recorded patch with the live PR. Only exit 0 with `verd
 
 ## Clear and land
 
-- Name conflicts, red checks, unresolved review threads and new complexity in the diff. Reuse ship's diff review for the same patch. For authorized repairs, rebase on the actual base, reproduce failures locally where possible, address feedback with evidence and resolve only covered threads. Reverify changes and obtain fresh review. Follow `principle-bounded-repair`, carrying forward the issue's total rounds and consecutive stalls from ship.
+- Name conflicts, red checks, unresolved review threads and new complexity in the diff. Reuse ship's diff review for the same patch. For authorized repairs, rebase on the actual base, reproduce failures locally where possible, address feedback with evidence and resolve only covered threads. Reverify changes and obtain fresh review. Follow `principle-bounded-repair`. Before retrying, check prior repair counts and evidence from ship. Recover and checkpoint any missing history. Never assume a fresh budget on a new record.
 - For an authorized merge or monitoring request, wait for required checks with the host watcher (in T3 Code use `watch_pull_request` and end the turn). Recheck after any wait or push. For readiness only, report pending checks without waiting.
 - For stacks, follow [stack replay](references/stack.md) before the first merge or rewrite and after each parent lands.
 - Merge one PR at a time with current authority, targeting the verified head. Confirm the forge reports merged into trunk. A queued merge remains pending. Diagnose stalls before retrying.

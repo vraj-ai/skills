@@ -38,6 +38,21 @@ test('solo Medium defers only the record until work needs a checkpoint', async (
   assert.match(land, /independent approval/i);
 });
 
+test('open PRs retain repair history even when the record was deferred', async () => {
+  const ship = await readSkill('ship', 'SKILL.md');
+  const record = await readSkill('ship-record', 'references', 'record.md');
+  for (const text of [ship, record]) {
+    const rule = text.split('\n').find(line => /open PR/i.test(line) && /repair round/i.test(line));
+    for (const field of ['checkpoint', 'total rounds', 'consecutive stalls', 'last evidence']) {
+      assert.ok(rule?.includes(field), field);
+    }
+  }
+  const resume = await readSkill('resume-work', 'SKILL.md');
+  const continuation = resume.split('## Continue')[1];
+  assert.match(continuation, /reconstruct missing counts/i);
+  assert.match(continuation, /before retrying/i);
+});
+
 test('delivery and repair specialists share the same bounded repair policy', async () => {
   const policy = await readSkill('principle-bounded-repair', 'SKILL.md');
   assert.match(policy, /three consecutive[^.]*without[^.]*evidence/i);

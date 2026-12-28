@@ -9,7 +9,7 @@ recommended: false
 
 State the budget before the first fix. Track two counts per issue, total rounds and consecutive stalls. Start both at zero for a new issue. Respect stricter task or project limits.
 
-1. Count each attempted fix and its verification as one round, including repeated failures. A verified pass ends the loop.
+1. Count each attempted fix and its verification as one round, including repeated failures. A verified pass clears consecutive stalls and ends the loop. Keep the total if the same issue reopens.
 2. On failure, reset only the stall count when new evidence narrows the cause or shows measurable improvement. Name the evidence. Otherwise add one stall. For example, going from ten failures to two on the same checks counts. A different error message alone, a flake or fewer checks cannot establish progress.
 3. After two identical failures, change the hypothesis or observation method, or stop. Stop and report a blocker after **three consecutive rounds without new evidence** or **six total rounds**, whichever comes first, even if round six made progress.
 
