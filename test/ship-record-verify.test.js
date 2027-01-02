@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, mkdir, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCommand } from '../delivery/ship-record/scripts/lib/verify.mjs';
@@ -379,6 +379,35 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
     assert.equal(prefixEmpty.status, 4, `expected exit 4 for npm --prefix app run ${scriptName}: ${prefixEmpty.stdout}\n${prefixEmpty.stderr}`);
     assert.match(prefixEmpty.stderr, /only loaded file/);
   }
+
+  // Named npm workspace (--workspace=<pkgName>) and --workspaces where package name differs from dir.
+  await mkdir(path.join(cwd, 'packages', 'pkg-a'), { recursive: true });
+  await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }));
+  await writeFile(path.join(cwd, 'packages', 'pkg-a', 'empty-ws.mjs'), 'export const ws = 1;\n');
+  await writeFile(
+    path.join(cwd, 'packages', 'pkg-a', 'package.json'),
+    JSON.stringify({
+      name: 'fixture-pkg',
+      type: 'module',
+      scripts: {
+        test: `${JSON.stringify(process.execPath)} --test --test-reporter=spec empty-ws.mjs`,
+        'test:tap': `${JSON.stringify(process.execPath)} --test --test-reporter=tap empty-ws.mjs`,
+      },
+    }),
+  );
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'add workspace');
+
+  for (const args of [
+    ['npm', 'test', '--workspace=fixture-pkg'],
+    ['npm', 'run', 'test:tap', '--workspace=fixture-pkg'],
+    ['npm', 'test', '--workspaces'],
+    ['npm', 'run', 'test:tap', '--workspaces'],
+  ]) {
+    const wsEmpty = runVerify(cwd, '--', ...args);
+    assert.equal(wsEmpty.status, 4, `expected exit 4 for ${args.join(' ')}: ${wsEmpty.stdout}\n${wsEmpty.stderr}`);
+    assert.match(wsEmpty.stderr, /only loaded file/);
+  }
 });
 
 test('verify catches mid-run edits and pre-existing mode changes on --assume-unchanged and --skip-worktree files', async (t) => {
@@ -401,6 +430,15 @@ test('verify catches mid-run edits and pre-existing mode changes on --assume-unc
     assert.match(modeDirty.stdout, /clean=false/);
     await chmod(path.join(cwd, 'c.sh'), 0o644);
   }
+
+  // Replacing a tracked regular file with an empty directory under hidden-index flags must report clean=false.
+  await unlink(path.join(cwd, 'c.sh'));
+  await mkdir(path.join(cwd, 'c.sh'));
+  const dirReplace = runVerify(cwd, '--', process.execPath, '-e', 'console.log("pass 1")');
+  assert.equal(dirReplace.status, 0, dirReplace.stderr);
+  assert.match(dirReplace.stdout, /clean=false/);
+  await rm(path.join(cwd, 'c.sh'), { recursive: true, force: true });
+  await writeFile(path.join(cwd, 'c.sh'), 'echo ok\n');
 
   const editAssume = runVerify(
     cwd,
@@ -505,7 +543,7 @@ test('resolveCommand maps Windows npm/npx shims safely without hijacking explici
     }),
     { cmd: execPath, args: [expectedNpmCli, 'test'] },
   );
-  // Uses npm_execpath only when its basename matches npm-cli.js.
+  // Uses npm_execpath with its sibling node.exe when present, falling back to execPath otherwise.
   assert.deepEqual(
     resolveCommand('npm', ['test'], {
       platform: 'win32',
@@ -514,6 +552,15 @@ test('resolveCommand maps Windows npm/npx shims safely without hijacking explici
       exists: (p) => p === 'C:\\custom\\npm-cli.js',
     }),
     { cmd: execPath, args: ['C:\\custom\\npm-cli.js', 'test'] },
+  );
+  assert.deepEqual(
+    resolveCommand('npm', ['test'], {
+      platform: 'win32',
+      env: { npm_execpath: 'C:\\pinned\\node_modules\\npm\\bin\\npm-cli.js' },
+      execPath,
+      exists: (p) => p === 'C:\\pinned\\node_modules\\npm\\bin\\npm-cli.js' || p === 'C:\\pinned\\node.exe',
+    }),
+    { cmd: 'C:\\pinned\\node.exe', args: ['C:\\pinned\\node_modules\\npm\\bin\\npm-cli.js', 'test'] },
   );
   // Respects explicit paths: never replaces C:/pinned/npm.cmd with Node's bundled npm.
   assert.deepEqual(

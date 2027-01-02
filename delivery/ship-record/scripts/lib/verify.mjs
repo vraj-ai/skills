@@ -11,7 +11,7 @@
 //      (rejecting empty/all-skipped/file-load-only runs unless --allow-zero-tests).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { VerdictError } from './verdict.mjs';
 
@@ -195,6 +195,8 @@ export function snapshotCheckout(cwd, visited = new Set()) {
       const indexedEntry = stageByHex.get(relBuf.toString('hex'));
       if (!indexedEntry) {
         clean = false;
+      } else if (!st.isFile() && !st.isSymbolicLink()) {
+        clean = false;
       } else if (st.isSymbolicLink() !== (indexedEntry.mode === '120000')) {
         clean = false;
       } else if (st.isFile() && fileModeEnabled && ((st.mode & 0o100) !== 0) !== (indexedEntry.mode === '100755')) {
@@ -287,21 +289,86 @@ const ZERO_WORK_PATTERNS = [
 
 const BARE_JS_FILE = /^[^\r\n]+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
 
+function expandWorkspacePattern(baseDir, pattern) {
+  const cleaned = String(pattern ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!cleaned || cleaned.startsWith('!')) return [];
+  const segments = cleaned.split('/').filter(Boolean);
+  let current = [baseDir];
+  for (const seg of segments) {
+    const next = [];
+    for (const dir of current) {
+      if (seg === '**') {
+        const queue = [dir];
+        while (queue.length > 0) {
+          const d = queue.shift();
+          next.push(d);
+          let entries = [];
+          try { entries = readdirSync(d, { withFileTypes: true }); } catch { continue; }
+          for (const ent of entries) {
+            if (ent.isDirectory() && ent.name !== 'node_modules' && ent.name !== '.git') {
+              queue.push(path.join(d, ent.name));
+            }
+          }
+        }
+      } else if (seg.includes('*')) {
+        const re = new RegExp(`^${seg.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+        let entries = [];
+        try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+        for (const ent of entries) {
+          if (ent.isDirectory() && re.test(ent.name)) next.push(path.join(dir, ent.name));
+        }
+      } else {
+        const candidate = path.join(dir, seg);
+        try {
+          if (statSync(candidate).isDirectory()) next.push(candidate);
+        } catch {}
+      }
+    }
+    current = next;
+    if (current.length === 0) break;
+  }
+  return current;
+}
+
+function readWorkspaceDirs(baseDir) {
+  const pkgPath = path.join(baseDir, 'package.json');
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  } catch {
+    return [];
+  }
+  const raw = Array.isArray(pkg?.workspaces)
+    ? pkg.workspaces
+    : (Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : []);
+  const out = [];
+  for (const pattern of raw) {
+    for (const dir of expandWorkspacePattern(baseDir, pattern)) {
+      if (existsSync(path.join(dir, 'package.json'))) out.push(dir);
+    }
+  }
+  return out;
+}
+
 function extractSearchDirs(cwd, cmdArgs = []) {
-  const dirs = [];
-  if (cwd) dirs.push(cwd);
+  const roots = [];
+  if (cwd) roots.push(cwd);
   for (let i = 0; i < cmdArgs.length; i += 1) {
     const arg = cmdArgs[i];
     if (arg === '--') break;
     const eqMatch = arg.match(/^--(?:prefix|cwd|dir|workspace)=(.+)$/);
     if (eqMatch && cwd) {
-      dirs.push(path.resolve(cwd, eqMatch[1]));
+      roots.push(path.resolve(cwd, eqMatch[1]));
       continue;
     }
     if ((arg === '--prefix' || arg === '--cwd' || arg === '--dir' || arg === '-C' || arg === '-w' || arg === '--workspace') && i + 1 < cmdArgs.length && cwd) {
-      dirs.push(path.resolve(cwd, cmdArgs[i + 1]));
+      roots.push(path.resolve(cwd, cmdArgs[i + 1]));
       i += 1;
     }
+  }
+  const dirs = [...roots];
+  for (const base of roots) {
+    for (const wsDir of readWorkspaceDirs(base)) dirs.push(wsDir);
   }
   return [...new Set(dirs)];
 }
@@ -465,7 +532,12 @@ export function resolveCommand(
     && pathApi.basename(env.npm_execpath).toLowerCase() === cliName
     && exists(env.npm_execpath)
   ) {
-    return { cmd: execPath, args: [env.npm_execpath, ...args] };
+    const npmExecDir = pathApi.dirname(env.npm_execpath);
+    const npmRootDir = pathApi.resolve(npmExecDir, '..', '..', '..');
+    const npmNode = exists(pathApi.join(npmExecDir, 'node.exe'))
+      ? pathApi.join(npmExecDir, 'node.exe')
+      : nodeForDir(npmRootDir);
+    return { cmd: npmNode, args: [env.npm_execpath, ...args] };
   }
 
   const dirs = [];
