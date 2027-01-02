@@ -297,22 +297,53 @@ test('verify fails closed (exit 3) on unreadable untracked files and catches non
   }
 });
 
-test('verify rejects empty Node test files that register zero test cases', async (t) => {
+test('verify rejects empty Node test files (including spaces and combined with skipped suites)', async (t) => {
   const cwd = await makeTmpDir('vskills-verify-empty-node-');
   t.after(() => cleanup(cwd));
   initRepo(cwd);
-  await writeFile(path.join(cwd, 'empty.mjs'), 'export const value = 42;\n');
+  await writeFile(path.join(cwd, 'empty file.mjs'), 'export const value = 42;\n');
+  await writeFile(
+    path.join(cwd, 'skip.test.mjs'),
+    'import { describe, test } from "node:test";\ndescribe("grp", () => { test.skip("s1", () => {}); });\n',
+  );
+  await writeFile(
+    path.join(cwd, 'real.test.mjs'),
+    'import { describe, test } from "node:test";\ndescribe("grp", () => { test("ok", () => {}); });\n',
+  );
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'initial');
 
   for (const reporter of ['spec', 'tap']) {
-    const res = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty.mjs');
-    assert.equal(res.status, 4, `expected exit 4 for empty Node file (${reporter}), got ${res.status}\n${res.stdout}\n${res.stderr}`);
-    assert.match(res.stderr, /only loaded file/);
+    const emptyOnly = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty file.mjs');
+    assert.equal(emptyOnly.status, 4, `expected exit 4 for empty file with spaces (${reporter}): ${emptyOnly.stdout}\n${emptyOnly.stderr}`);
+    assert.match(emptyOnly.stderr, /only loaded file/);
+
+    const emptyAndSkip = runVerify(
+      cwd,
+      '--',
+      process.execPath,
+      '--test',
+      `--test-reporter=${reporter}`,
+      'empty file.mjs',
+      'skip.test.mjs',
+    );
+    assert.equal(emptyAndSkip.status, 4, `expected exit 4 for empty + skipped suite (${reporter}): ${emptyAndSkip.stdout}\n${emptyAndSkip.stderr}`);
+    assert.match(emptyAndSkip.stderr, /only loaded file/);
+
+    const emptyAndReal = runVerify(
+      cwd,
+      '--',
+      process.execPath,
+      '--test',
+      `--test-reporter=${reporter}`,
+      'empty file.mjs',
+      'real.test.mjs',
+    );
+    assert.equal(emptyAndReal.status, 0, `expected exit 0 when real test runs (${reporter}): ${emptyAndReal.stdout}\n${emptyAndReal.stderr}`);
   }
 });
 
-test('verify catches mid-run edits inside an already-dirty git submodule', async (t) => {
+test('verify catches mid-run edits inside submodules even when inactive, missing .gitmodules, or path has parentheses', async (t) => {
   const parent = await makeTmpDir('vskills-verify-sub-parent-');
   const subSrc = await makeTmpDir('vskills-verify-sub-src-');
   t.after(() => cleanup(parent, subSrc));
@@ -326,28 +357,50 @@ test('verify catches mid-run edits inside an already-dirty git submodule', async
   await writeFile(path.join(parent, 'README.md'), 'parent\n');
   git(parent, 'add', '.');
   git(parent, 'commit', '-qm', 'parent initial');
-  git(parent, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', subSrc, 'sub');
+  git(parent, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', subSrc, 'vendor (1)/sub');
   git(parent, 'commit', '-qm', 'add submodule');
 
-  // Make the submodule already dirty before verification starts.
-  await writeFile(path.join(parent, 'sub', 'data.txt'), 'dirty-1\n');
+  const subFile = 'vendor (1)/sub/data.txt';
+  await writeFile(path.join(parent, subFile), 'dirty-1\n');
 
-  // Rewriting the already-dirty submodule file mid-run must still fail closed (exit 3).
-  const res = runVerify(
+  // 1. Standard dirty submodule with parentheses in path.
+  const dirtyEdit = runVerify(
     parent,
     '--',
     process.execPath,
     '-e',
-    'require("fs").writeFileSync("sub/data.txt", "dirty-2\\n"); console.log("pass 1");',
+    `require("fs").writeFileSync(${JSON.stringify(subFile)}, "dirty-2\\n"); console.log("pass 1");`,
   );
-  assert.equal(res.status, 3, res.stdout + res.stderr);
-  assert.match(res.stderr, /checkout mutated during verification/);
+  assert.equal(dirtyEdit.status, 3, dirtyEdit.stdout + dirtyEdit.stderr);
+
+  // 2. Populated submodule with submodule.<name>.active=false.
+  git(parent, 'config', 'submodule.vendor (1)/sub.active', 'false');
+  const inactiveEdit = runVerify(
+    parent,
+    '--',
+    process.execPath,
+    '-e',
+    `require("fs").writeFileSync(${JSON.stringify(subFile)}, "dirty-3\\n"); console.log("pass 1");`,
+  );
+  assert.equal(inactiveEdit.status, 3, inactiveEdit.stdout + inactiveEdit.stderr);
+
+  // 3. Populated gitlink after .gitmodules is deleted.
+  await unlink(path.join(parent, '.gitmodules'));
+  const noGitmodulesEdit = runVerify(
+    parent,
+    '--',
+    process.execPath,
+    '-e',
+    `require("fs").writeFileSync(${JSON.stringify(subFile)}, "dirty-4\\n"); console.log("pass 1");`,
+  );
+  assert.equal(noGitmodulesEdit.status, 3, noGitmodulesEdit.stdout + noGitmodulesEdit.stderr);
 });
 
-test('resolveCommand maps Windows npm/npx shims directly to node + npm-cli.js without a shell', () => {
+test('resolveCommand maps Windows npm/npx shims safely without hijacking explicit paths or non-npm runners', () => {
   const execPath = 'C:\\Program Files\\nodejs\\node.exe';
   const expectedNpmCli = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js';
   const expectedNpxCli = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js';
+  const pinnedNpmCli = 'C:\\pinned\\node_modules\\npm\\bin\\npm-cli.js';
   const exists = (p) => p === expectedNpmCli || p === expectedNpxCli;
 
   assert.deepEqual(
@@ -358,6 +411,17 @@ test('resolveCommand maps Windows npm/npx shims directly to node + npm-cli.js wi
     resolveCommand('npx', ['@vskills/cli', 'list'], { platform: 'win32', env: {}, execPath, exists }),
     { cmd: execPath, args: [expectedNpxCli, '@vskills/cli', 'list'] },
   );
+  // Ignores non-npm npm_execpath (e.g. yarn.js) when explicit `npm` is requested.
+  assert.deepEqual(
+    resolveCommand('npm', ['test'], {
+      platform: 'win32',
+      env: { npm_execpath: 'C:\\tools\\yarn.js' },
+      execPath,
+      exists: (p) => p === 'C:\\tools\\yarn.js' || p === expectedNpmCli,
+    }),
+    { cmd: execPath, args: [expectedNpmCli, 'test'] },
+  );
+  // Uses npm_execpath only when its basename matches npm-cli.js.
   assert.deepEqual(
     resolveCommand('npm', ['test'], {
       platform: 'win32',
@@ -366,6 +430,21 @@ test('resolveCommand maps Windows npm/npx shims directly to node + npm-cli.js wi
       exists: (p) => p === 'C:\\custom\\npm-cli.js',
     }),
     { cmd: execPath, args: ['C:\\custom\\npm-cli.js', 'test'] },
+  );
+  // Respects explicit paths: never replaces C:/pinned/npm.cmd with Node's bundled npm.
+  assert.deepEqual(
+    resolveCommand('C:/pinned/npm.cmd', ['test'], { platform: 'win32', env: {}, execPath, exists }),
+    { cmd: 'C:/pinned/npm.cmd', args: ['test'] },
+  );
+  // Resolves explicit path only to its own sibling npm-cli.js when present.
+  assert.deepEqual(
+    resolveCommand('C:/pinned/npm.cmd', ['test'], {
+      platform: 'win32',
+      env: {},
+      execPath,
+      exists: (p) => p === pinnedNpmCli || p === expectedNpmCli,
+    }),
+    { cmd: execPath, args: [pinnedNpmCli, 'test'] },
   );
   assert.deepEqual(
     resolveCommand('npm', ['test'], { platform: 'linux', env: {}, execPath: '/usr/bin/node', exists: () => false }),

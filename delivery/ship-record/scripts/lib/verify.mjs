@@ -53,17 +53,20 @@ function splitNullBuffers(buf) {
   return out;
 }
 
-function parseSubmoduleLines(text) {
+function parseGitlinks(stageBuf) {
   const entries = [];
-  for (const line of String(text ?? '').split(/\r?\n/)) {
-    if (!line) continue;
-    const match = line.match(/^([ +-U])([0-9a-f]{40,64}) ([^(\r\n]+?)(?: \([^)]*\))?$/);
-    if (!match) {
-      throw new VerdictError(`unrecognized git submodule status line: ${line}`, 3);
-    }
-    entries.push({ flag: match[1], sha: match[2], relPath: match[3], raw: line });
+  for (const record of splitNullBuffers(stageBuf)) {
+    const tab = record.indexOf(0x09);
+    if (tab <= 0) continue;
+    const meta = record.subarray(0, tab).toString('utf8').split(' ');
+    if (meta.length < 3 || meta[0] !== '160000') continue;
+    entries.push({
+      sha: meta[1],
+      stage: meta[2],
+      relBuf: record.subarray(tab + 1),
+    });
   }
-  return entries.sort((a, b) => a.relPath.localeCompare(b.relPath));
+  return entries.sort((a, b) => Buffer.compare(a.relBuf, b.relBuf) || a.stage.localeCompare(b.stage));
 }
 
 export function snapshotCheckout(cwd, visited = new Set()) {
@@ -130,19 +133,36 @@ export function snapshotCheckout(cwd, visited = new Set()) {
     hash.update('\0');
   }
 
-  // Inspect initialized submodules recursively so edits inside an already-dirty
-  // submodule cannot escape detection.
-  if (existsSync(path.join(root, '.gitmodules'))) {
-    const subStatus = git(root, ['submodule', 'status']);
-    for (const sub of parseSubmoduleLines(subStatus)) {
-      hash.update(`submodule:${sub.raw}\0`);
-      if (sub.flag === '-') continue;
-      if (sub.flag === 'U') unmerged = true;
-      const subDir = path.join(root, sub.relPath);
-      const child = snapshotCheckout(subDir, visited);
-      if (child.unmerged) unmerged = true;
-      hash.update(`submodule-digest:${sub.relPath}:${child.digest}\0`);
+  // Enumerate gitlinks directly from the index (mode 160000) so edits inside
+  // populated submodules cannot escape even when .gitmodules is deleted,
+  // submodule.<name>.active is false, or the path contains parentheses/spaces.
+  const stageBuf = git(root, ['ls-files', '--stage', '-z'], { encoding: null });
+  const gitlinks = parseGitlinks(stageBuf);
+  const seenGitlinks = new Set();
+  for (const link of gitlinks) {
+    hash.update('gitlink:').update(link.relBuf).update(`:${link.sha}:${link.stage}\0`);
+    if (link.stage !== '0') unmerged = true;
+    const key = link.relBuf.toString('hex');
+    if (seenGitlinks.has(key)) continue;
+    seenGitlinks.add(key);
+
+    const absPath = process.platform === 'win32'
+      ? path.join(root, link.relBuf.toString('utf8'))
+      : Buffer.concat([rootBuf, link.relBuf]);
+    const gitMarker = process.platform === 'win32'
+      ? path.join(absPath, '.git')
+      : Buffer.concat([absPath, Buffer.from(path.sep + '.git')]);
+    if (!existsSync(gitMarker)) {
+      hash.update('gitlink-unpopulated:').update(link.relBuf).update('\0');
+      continue;
     }
+    const relStr = link.relBuf.toString('utf8');
+    if (process.platform !== 'win32' && !Buffer.from(relStr, 'utf8').equals(link.relBuf)) {
+      throw new VerdictError('cannot inspect populated submodule with non-UTF-8 path during verification', 3);
+    }
+    const child = snapshotCheckout(path.join(root, relStr), visited);
+    if (child.unmerged) unmerged = true;
+    hash.update('gitlink-digest:').update(link.relBuf).update(`:${child.digest}\0`);
   }
 
   return {
@@ -190,22 +210,70 @@ const ZERO_WORK_PATTERNS = [
   { pattern: /\b0\s+passed,\s*0\s+total\b/i, reason: '0 passed, 0 total' },
 ];
 
-const BARE_JS_FILE = /^\S+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
+const BARE_JS_FILE = /^[^\r\n]+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
 
 // Node's built-in test runner reports `✔ path/to/file.js (12ms)` / `ok 1 - path/to/file.js`
 // with `tests 1` / `pass 1` when a file loads cleanly without registering any test cases.
+// Exclude suite wrappers (`▶ grp` ... `✔ grp` in spec; `type: 'suite'` YAML blocks in TAP)
+// so an empty file combined with an entirely skipped suite cannot spoof a real passing test.
 function isNodeFileLoadOnly(text) {
-  const hasNodeSummary = /^(?:ℹ|#)\s*tests\s+[1-9]\d*\s*$/im.test(text)
-    && /^(?:ℹ|#)\s*pass\s+[1-9]\d*\s*$/im.test(text);
-  if (!hasNodeSummary) return false;
-  const specPasses = [...text.matchAll(/^✔\s+(.+?)\s+\([\d.]+m?s\)\s*$/gm)].map((m) => m[1].trim());
-  if (specPasses.length > 0 && specPasses.every((name) => BARE_JS_FILE.test(name))) {
+  const testsMatch = text.match(/^(?:ℹ|#)\s*tests\s+([1-9]\d*)\s*$/im);
+  const passMatch = text.match(/^(?:ℹ|#)\s*pass\s+([1-9]\d*)\s*$/im);
+  if (!testsMatch || !passMatch) return false;
+  const passCount = Number(passMatch[1]);
+  const suitesCount = Number(text.match(/^(?:ℹ|#)\s*suites\s+(\d+)\s*$/im)?.[1] ?? 0);
+
+  const lines = text.split(/\r?\n/);
+
+  const openedGroups = new Map();
+  const specLeaves = [];
+  for (const line of lines) {
+    const openMatch = line.match(/^(\s*)▶\s+(.+?)\s*$/);
+    if (openMatch) {
+      const key = `${openMatch[1]}\0${openMatch[2].trim()}`;
+      openedGroups.set(key, (openedGroups.get(key) ?? 0) + 1);
+      continue;
+    }
+    const passMatchLine = line.match(/^(\s*)✔\s+(.+?)\s+\([\d.]+m?s\)\s*$/);
+    if (passMatchLine) {
+      const name = passMatchLine[2].trim();
+      const key = `${passMatchLine[1]}\0${name}`;
+      const depth = openedGroups.get(key) ?? 0;
+      if (depth > 0) {
+        if (depth === 1) openedGroups.delete(key);
+        else openedGroups.set(key, depth - 1);
+      } else {
+        specLeaves.push(name);
+      }
+    }
+  }
+  const specBareCount = specLeaves.filter((name) => BARE_JS_FILE.test(name)).length;
+  if (specLeaves.length > 0 && specBareCount === specLeaves.length) {
     return true;
   }
-  const tapPasses = [...text.matchAll(/^ok\s+\d+\s+-\s+(.+?)\s*$/gm)]
-    .map((m) => m[1].trim())
-    .filter((name) => !/#\s*(?:skip|todo)\b/i.test(name));
-  if (tapPasses.length > 0 && tapPasses.every((name) => BARE_JS_FILE.test(name))) {
+  if (suitesCount > 0 && specBareCount === passCount && specLeaves.length - specBareCount <= suitesCount) {
+    return true;
+  }
+
+  const tapLeaves = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = lines[i].match(/^\s*ok\s+\d+\s+-\s+(.+?)\s*$/);
+    if (!match) continue;
+    const name = match[1].trim();
+    if (/#\s*(?:skip|todo)\b/i.test(name)) continue;
+    let isSuite = false;
+    if (i + 1 < lines.length && /^\s*---\s*$/.test(lines[i + 1])) {
+      for (let j = i + 2; j < lines.length; j += 1) {
+        if (/^\s*\.\.\.\s*$/.test(lines[j])) break;
+        if (/^\s*type:\s*['"]?suite['"]?\s*$/i.test(lines[j])) {
+          isSuite = true;
+          break;
+        }
+      }
+    }
+    if (!isSuite) tapLeaves.push(name);
+  }
+  if (tapLeaves.length > 0 && tapLeaves.every((name) => BARE_JS_FILE.test(name))) {
     return true;
   }
   return false;
@@ -255,21 +323,35 @@ export function resolveCommand(
   } = {},
 ) {
   if (platform !== 'win32') return { cmd, args };
-  const lower = path.basename(cmd).toLowerCase();
+  const pathApi = path.win32;
+  const lower = pathApi.basename(cmd).toLowerCase();
   const isNpm = lower === 'npm' || lower === 'npm.cmd';
   const isNpx = lower === 'npx' || lower === 'npx.cmd';
   if (!isNpm && !isNpx) return { cmd, args };
 
-  const pathApi = path.win32;
-  if (isNpm && env.npm_execpath && /\.(?:[cm]?js)$/i.test(env.npm_execpath) && exists(env.npm_execpath)) {
+  const cliName = isNpm ? 'npm-cli.js' : 'npx-cli.js';
+  const hasExplicitPath = /[\\/]/.test(cmd) || /^[a-z]:/i.test(cmd);
+  if (hasExplicitPath) {
+    const pinnedCandidate = pathApi.join(pathApi.dirname(cmd), 'node_modules', 'npm', 'bin', cliName);
+    if (exists(pinnedCandidate)) {
+      return { cmd: execPath, args: [pinnedCandidate, ...args] };
+    }
+    return { cmd, args };
+  }
+
+  if (
+    env.npm_execpath
+    && pathApi.basename(env.npm_execpath).toLowerCase() === cliName
+    && exists(env.npm_execpath)
+  ) {
     return { cmd: execPath, args: [env.npm_execpath, ...args] };
   }
 
-  const cliName = isNpm ? 'npm-cli.js' : 'npx-cli.js';
-  const dirs = [pathApi.dirname(execPath)];
+  const dirs = [];
   for (const entry of String(env.PATH || env.Path || '').split(';')) {
     if (entry.trim()) dirs.push(entry.trim());
   }
+  dirs.push(pathApi.dirname(execPath));
   for (const dir of dirs) {
     const candidate = pathApi.join(dir, 'node_modules', 'npm', 'bin', cliName);
     if (exists(candidate)) {
