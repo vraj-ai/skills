@@ -29,6 +29,7 @@ import { VerdictError, formatReviewer, judge, parseReviewer, patchId } from './l
 import { createLookup, reconcile } from './lib/reconcile.mjs';
 import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
 import { captureInputs, compare, describe, pathsOf, positionOf, recordId, sourceEvidence, summary, validCapture } from './lib/recovery.mjs';
+import { runVerify } from './lib/verify.mjs';
 
 const PHASES = ['context', 'design', 'issues', 'build', 'review', 'land', 'done', 'blocked'];
 const SIZES = ['small', 'medium', 'feature'];
@@ -414,9 +415,9 @@ function observeCommand(argv, explicit = false) {
   return 0;
 }
 
-// Read-only approval check for a PR that has no ship record (a solo Small
-// fast-path fix). The reviewed revisions come straight from the independent
-// review on the forge. It stores nothing and never authorizes a merge.
+// Read-only approval check for a PR without a ship record. The reviewed
+// revisions come from the independent review on the forge. This stores
+// nothing and never authorizes a merge.
 function verdictCompare(rest) {
   if (rest.length > 0 && !rest[0].startsWith('--')) {
     throw new VerdictError('verdict compare takes no record name; pass only options', 2);
@@ -723,6 +724,9 @@ function listingCommand(rawSlug) {
 }
 
 function main(argv) {
+  if (argv[0] === 'verify') {
+    return runVerify(argv.slice(1));
+  }
   if (argv[0] === 'verdict') {
     return verdictCommand(argv.slice(1));
   }
@@ -758,6 +762,7 @@ function main(argv) {
   }
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head] [--summary | --json]');
+    console.log('verify [--allow-zero-tests] -- <command> [args...]');
     console.log('reconcile [slug] [--dry-run]');
     console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
     console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
@@ -772,8 +777,9 @@ try {
 } catch (error) {
   if (error instanceof VerdictError) {
     console.error(error.message);
-    process.exit(error.exitCode);
+    process.exitCode = error.exitCode;
+  } else {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
   }
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(2);
 }

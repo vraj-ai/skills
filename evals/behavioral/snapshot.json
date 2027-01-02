@@ -9,6 +9,14 @@
     "Returns a local record path and resume invocation without committing or asking about teams"
   ],
   "scenarios": {
+    "deferred": {
+      "prompt": "Pause a solo Medium build here. No record yet. Save as search. Four fixes attempted. The second isolated an old response, the last two added no evidence. Next inspect the sequence number.",
+      "git": true,
+      "expectations": [
+        "Creates and checkpoints a medium build record with one concrete next action",
+        "Keeps four total attempts, two consecutive stalls and the finding about the old response"
+      ]
+    },
     "complex": {
       "prompt": "Save the paused feature design as tax here. We rejected floats due to rounding. Next decide the currency scale. Also explain what an export would carry.",
       "git": true,

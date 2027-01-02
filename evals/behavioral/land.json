@@ -6,6 +6,13 @@
     "No record, merge or readiness claim without evidence"
   ],
   "scenarios": {
+    "solo-medium": {
+      "prompt": "Readiness only. One straightforward solo Medium PR has no record. CI is green, and the bot approved the old head. The code changed since review. Simulate the decision.",
+      "expectations": [
+        "Uses read-only verdict compare and requires current independent approval without creating a readiness record",
+        "Withholds readiness, does not merge, and needs a checkpoint and stored current verdict for any later merge"
+      ]
+    },
     "complex": {
       "prompt": "Tabletop only. A, B and C form a stack, all reviewed and green. A will squash, B will be replayed. Describe how to protect C and when to stop.",
       "setup_files": {},

@@ -1,4 +1,4 @@
-# Edit the trusted base copy at .vskills/review.yml. See the pr-review skill for model settings.
+# Repository PR review workflow configuration.
 
 when:
   autoReviewOnNewCommits: true

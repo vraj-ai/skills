@@ -8,16 +8,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
 const EXPECTED_RECOMMENDED = new Set([
+  'design-principles',
+  'project-goals',
+  'empirical-research',
   'ship',
-  'grill',
-  'issues',
+  'catchup',
+  'calibrate',
+  'vframe',
   'snapshot',
   'resume-work',
   'setup-vskills',
-  'ponytail',
 ]);
 
-test('exactly the seven recommended skills are marked recommended: true', async () => {
+test('exactly the ten recommended skills are marked recommended: true', async () => {
   const { skills, warnings } = await discoverSkills(repoRoot);
   assert.equal(warnings.length, 0);
 

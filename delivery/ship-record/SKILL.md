@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.5.1
+version: 2.7.0
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
@@ -9,7 +9,7 @@ argument-hint: "[slug]"
 
 # Ship record
 
-Owns the [local record format](references/record.md) and checker. Delivery skills decide when to act. Consult [task profiles](references/profiles.md) once per new task. A record operation alone never starts a task or grants dispatch authority.
+Owns the [local record format](references/record.md) and checker. Delivery skills decide when to act. Setup and ship share [delivery preferences](references/personalize.md). Consult [task profiles](references/profiles.md) once per new task. A record operation alone never starts a task or grants dispatch authority.
 
 ## Commands
 
@@ -33,11 +33,15 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 
 `vskills record reconcile [slug] [--dry-run]` asks GitHub about records in `land` and marks one done only when every PR it mentions has merged into the default branch and the branch holds no later commit or edit. Everything else stays open with the reason. It changes local records only and needs a signed-in `gh`. Exit 1 means a lookup failed.
 
+## Verify
+
+`vskills record verify [--allow-zero-tests] -- <command> [args...]` runs a verification command inside a fail-closed checkout guard. It rejects unresolved merge conflicts, fails with exit 3 if `HEAD`, index, tracked diffs or untracked files mutate during the run, and fails with exit 4 if a passing command reports zero executed tests (unless `--allow-zero-tests` is passed explicitly).
+
 ## Verdicts
 
 Use land's `verdict add` for a genuine independent approval. `verdict check <slug> --pr <n> --base <live-base> --head <live-head>` compares the whole PR patch using `v3` fingerprints of changed paths, modes and full before/after object IDs. This includes whitespace and binary changes. A rebase that changes other lines in a touched file also needs review. The caller supplies both forge revisions and confirms the original approval independently. Only exit 0 with `verdict=current` passes. Stored revisions must resolve to the recorded fingerprint. Missing objects or legacy IDs cannot pass.
 
-For readiness only on one solo Small PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
+For readiness only on one eligible solo Small or Medium PR with no record, `verdict compare --pr <n> --by <kind:id> --at <reviewed-head> --reviewed-base <rev> --base <live-base> --head <live-head>` runs the same patch comparison read-only from the review's own revisions. It stores nothing; a merge still needs a record and a stored `verdict check`.
 
 ## Handoff
 

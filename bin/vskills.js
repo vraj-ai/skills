@@ -41,6 +41,8 @@ Usage:
   vskills doctor --full           Include packs and optional --inventory FILE provider snapshot
   vskills doctor --project        Find this repository's verify-* skill, including unmerged ones
   vskills profile                 Show task routing preferences (default: ask)
+  vskills profile workflow [SETTINGS [HOST]]  Inspect or save delivery preferences and optional routing
+  vskills profile guidance [set JSON | resolve MODEL]  Inspect, save or resolve model-tier guidance (lean vs guided)
   vskills profile plan TASK [HOST]  Recommend a profile from JSON facts without dispatching
   vskills profile set PREFS [HOST]  Save validated JSON preferences for this machine
   vskills record <args...>        Run the installed ship-record tool with these arguments
@@ -169,6 +171,13 @@ async function main(argv) {
     if (!script) {
       console.error('vskills record: ship-record is not installed and no bundled copy exists — run vskills add ship-record');
       return 1;
+    }
+    if (rest[0] === 'verify') {
+      const body = await readFile(script, 'utf8').catch(() => '');
+      if (!body.includes("argv[0] === 'verify'")) {
+        console.error('vskills record verify: installed ship-record predates verify — run vskills update');
+        return 1;
+      }
     }
     const { spawnSync } = await import('node:child_process');
     const result = spawnSync(process.execPath, [script, ...rest], { stdio: 'inherit' });

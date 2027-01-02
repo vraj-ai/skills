@@ -1,6 +1,6 @@
 # Choose the check that can catch the failure
 
-Start with the behavior the user will rely on. Find the matching feature in the project's `verify-<app>` map and read its instructions. Use the smallest set of checks that covers the claim alongside all required project and issue checks. For FirstFang, [distinguish build, launch and play](firstfang.md).
+Start with the behavior the user will rely on. Find the matching feature in the project's `verify-<app>` map and read its instructions. Use the smallest set of checks that covers the claim alongside all required project and issue checks.
 
 Name the feature, surface and exact command with flags. State the expected observation before running it. Record the tested revision or artifact, actual result, evidence location and what remains unverified. If the verifier checks the wrong copy or stops too early, repair it within scope or withhold that claim.
 

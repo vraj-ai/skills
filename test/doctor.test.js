@@ -44,11 +44,11 @@ test('doctor is read-only on an empty home and verifies a repeat install', async
 test('doctor finds broken links and drift that updating must leave alone', async t => {
   const { home, root, cli } = await fixture(t);
   const targets = ['one', 'two'].map(dir => path.join(home, dir));
-  await writeConfig(root, { targets, selection: ['grill', 'setup-vskills', 'test-tps'] });
+  await writeConfig(root, { targets, selection: ['vframe', 'setup-vskills', 'catchup'] });
   assert.equal(cli('init').status, 0);
-  const local = path.join(root, 'grill', 'SKILL.md');
+  const local = path.join(root, 'vframe', 'SKILL.md');
   const foreign = path.join(targets[0], 'setup-vskills');
-  const missing = path.join(targets[1], 'test-tps');
+  const missing = path.join(targets[1], 'catchup');
   await fs.appendFile(local, 'user edit');
   await fs.unlink(foreign);
   await fs.mkdir(foreign);
@@ -57,9 +57,9 @@ test('doctor finds broken links and drift that updating must leave alone', async
   const before = cli('doctor');
   assert.equal(before.status, 1);
   assert.match(before.output, /6\/8 links, 3 issues/);
-  assert.match(before.output, /grill: locally modified/);
+  assert.match(before.output, /vframe: locally modified/);
   assert.match(before.output, /setup-vskills: conflicts/);
-  assert.match(before.output, /test-tps: missing or broken/);
+  assert.match(before.output, /catchup: missing or broken/);
   await assert.rejects(fs.lstat(missing), { code: 'ENOENT' });
   assert.equal(cli('update').status, 0);
   const after = cli('doctor');
@@ -85,7 +85,7 @@ test('doctor compares the actual source and follows newly required dependencies'
 test('invalid harness paths stop the catalogue before any partial update', async t => {
   const { home, root, cli } = await fixture(t);
   const first = path.join(home, 'agent');
-  await writeConfig(root, { targets: [first, path.join(root, 'nested')], selection: ['grill'] });
+  await writeConfig(root, { targets: [first, path.join(root, 'nested')], selection: ['vframe'] });
   const result = cli('update');
   assert.equal(result.status, 1);
   assert.match(result.output, /absolute harness paths/);

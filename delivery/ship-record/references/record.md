@@ -2,7 +2,11 @@
 
 One markdown file per recorded task at `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md`. It sits inside git's own directory, so it is never committed, never shows in a diff, and every worktree of the repo sees it. `<slug>` is the issue number or a short kebab-case name for the objective.
 
-The delivery skills share this file. A solo Small fix may skip it through single-PR readiness. It is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
+The delivery skills share this file. For a single PR or local work, a solo Small fix or straightforward solo Medium task can defer a new record through readiness. Medium still requires profile planning. Create and checkpoint a record before a pause, handoff to another owner, blocker report, agent dispatch, meaningful increase in complexity, PR repair, watch, stack or merge. Preserve any existing record.
+
+An open PR with any repair rounds needs a checkpoint before delivery ends, even after a pass. Save total rounds, consecutive stalls and last evidence in Work. With no repairs the deferral can continue through readiness.
+
+The record is the only local resume state. Tracker issues remain the durable plan that other machines and people see.
 
 ## Shape
 
@@ -23,7 +27,7 @@ Prior attempts that failed or were reverted, and why.
 ## Design
 Data shape. The chosen design, and where its sketch and rationale live.
 Rejected alternatives, one line each with the reason.
-Grill answers, as the decisions the user made.
+Settled product decisions made with the user.
 
 ## Work
 | Issue | Branch | PR | Head | Verification | State |

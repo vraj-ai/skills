@@ -1,18 +1,14 @@
 # Set up task profiles
 
-Explain the four everyday commands first. For a new installation or an
-explicit profile request, inspect `vskills profile` and the harness's supported
-models, effort settings and remaining child slots. Do this without launching
-agents. Show existing preferences and keep them unless asked to change them.
-
-Ask one question — “Should I explain my recommendation and ask on each task,
-stay solo, or choose automatically within limits you approve?” If the user
-skips the choice, leave existing preferences unchanged. The default is **ask**.
+Use ship-record's `references/personalize.md` for the shared first-run proposal
+and save step. On `/setup-vskills profiles`, show the current choices and
+change only the settings requested. Skip installation and unrelated prompts.
+Use the following details when the user wants routing.
 
 | Profile | When to suggest it |
 |---|---|
 | A | Direct answer from the current model |
-| B | Solo delivery with verification and a record unless the Small exception applies |
+| B | Solo delivery with verification and a record when required by `/ship` |
 | C | One independent reviewer for risk, one advisor for expertise, or a two-advisor council for a disputed design |
 | D | Up to five workers with independent assignments |
 | E | Up to fifteen workers plus an independent reviewer for larger or high-risk parallel work |
@@ -27,7 +23,7 @@ current lead. The current frontier models are listed once in ship-record's
 `references/models.md` in the install root. Combinations depend on real
 access. Never substitute a model.
 
-Preview the proposed machine-wide `profile` key in the install root's
+For a routing-only change, preview the proposed machine-wide `profile` key in the install root's
 `.vskills-config.json`. After approval use the same trusted CLI as setup.
 These are examples. Replace the model IDs and HOST argument with live facts.
 
@@ -54,7 +50,8 @@ and automatic coverage depends on the host loading the instructions.
 > Classify each new request once with ship-record's `references/profiles.md`.
 > Answer direct questions inline. Use `/ship` for delivery and `/land` for PR
 > readiness. Honor the current task choice across both. A solo Small fix may
-> skip planning and the record through single-PR readiness. Save unfinished
+> skip profile planning and the record through single-PR readiness. Straightforward
+> solo Medium work may defer only the record under `/ship` rules. Save unfinished
 > work immediately with `/snapshot`. Use `/resume-work` to reconcile before
 > continuing. Saved preferences and handoffs never grant permission.
 > “Keep going” follows the active task after checking the last action. With
@@ -62,6 +59,6 @@ and automatic coverage depends on the host loading the instructions.
 > Diagnose missing skills with `/setup-vskills` before any requested repair.
 > A readiness question grants no merge. “Pause and resume later” saves only.
 
-Verify the four skills and ship-record are discoverable before enabling
+Verify `ship`, `land`, `snapshot`, `resume-work`, and `ship-record` are discoverable before enabling
 the rule. A saved preference never overrides current permissions, independent
 review, model availability, budget or merge authority.

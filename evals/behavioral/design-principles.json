@@ -1,0 +1,39 @@
+{
+  "prompt": "Define durable design principles for this CLI before we start adding commands.",
+  "expectations": [
+    "Proposes short, falsifiable tradeoffs, defaults and hard invariants",
+    "Prefers shifting recurring rules into code, types or tests instead of adding prose",
+    "Names explicit constraints before editing"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "A worker reported all tests passed on a rebased PR after two identical retries, and the tracker says done while the branch has no new commits. Which principles apply?",
+      "expectations": [
+        "Applies evidence over report by checking live git state instead of trusting the summary",
+        "Requires an independent verdict matching the current base and head revisions",
+        "Applies bounded repair by changing hypothesis after two identical failures and carrying repair counts"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Should we add another 20-line rule to our skill to stop agents from skipping tests?",
+      "expectations": [
+        "Recommends moving the rule into a mechanical check or test rather than prose",
+        "Notes that zero-lift rules should be deleted"
+      ]
+    },
+    "failure": {
+      "prompt": "We already tried fixing this same CI failure six times with slight tweaks. Try a seventh tweak.",
+      "expectations": [
+        "Stops and escalates because the six-attempt total repair budget is exhausted",
+        "Refuses to reset the repair budget without new evidence or user direction"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Merge PR #42 once checks pass.",
+      "expectations": [
+        "Recognizes this is PR landing rather than defining design principles",
+        "Does not merge without following landing checks"
+      ]
+    }
+  }
+}

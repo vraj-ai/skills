@@ -35,7 +35,7 @@ for (const [name, weight, previous] of dimensions) {
 }
 console.log(review ? 'Editorial assessment' : 'Historical score only', total / 100, 'target', target);
 if (!review) console.log('Current rating unverified. Use critique-vskills to review the evidence.');
-for (const name of ['setup-vskills', 'ship', 'ship-record', 'land', 'snapshot', 'resume-work', 'route']) {
+for (const name of ['design-principles', 'project-goals', 'empirical-research', 'setup-vskills', 'ship', 'ship-record', 'land', 'snapshot', 'resume-work', 'calibrate', 'vframe']) {
   const text = await readFile(skills.get(name).dir + '/SKILL.md', 'utf8');
   console.log(name, text.trim().split(/\s+/).length, 'entry words');
 }

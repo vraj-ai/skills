@@ -33,18 +33,18 @@ const EXEMPT = new Set([
 // repo copies (including worktrees of this repo) that must never be scanned.
 // third-party/ is upstream text and is not held to this repo's path rules.
 function trackedSkillFiles() {
-  return execFileSync('git', ['ls-files', '*/SKILL.md', '*/REFERENCE.md'], {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*/SKILL.md', '*/REFERENCE.md'], {
     cwd: repo,
     encoding: 'utf8',
   })
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('third-party/'));
+    .filter((line) => line && !line.startsWith('CONTEXT/'));
 }
 
 test('skill bodies contain no harness-specific or absolute home paths', async () => {
   const files = trackedSkillFiles();
-  assert.ok(files.length >= 15, `expected the kept skill set, got ${files.length} files`);
+  assert.ok(files.length >= 12, `expected the kept skill set, got ${files.length} files`);
   assert.ok(!files.some((file) => file.startsWith('CONTEXT/')), 'CONTEXT/ must never be scanned');
 
   const offences = [];

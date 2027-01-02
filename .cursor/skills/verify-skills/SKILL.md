@@ -1,7 +1,7 @@
 ---
 name: verify-skills
 description: Prove the vskills repository by linting every skill's frontmatter and relative cross-references, then running the test suite. Use before claiming this repo works, after a skill edit, or when a pull request needs verification evidence.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Verify skills
@@ -23,10 +23,9 @@ That command lints every catalogue skill and this skill:
 - the description stays inside the routing budget
 - every `dependencies` entry names a catalogue skill
 - every relative markdown link inside a skill directory resolves
-- every skill named in `route`'s intent table is a catalogue skill
 - the body does not invoke a retired skill name
 
-`poteto-mode`, `interrogate`, `how`, `why`, `recall`, `teach`, `tdd`, `architect`, `ketchup`, `setup-pstack`, `create-verification-skill`, and `maintain-verification-skill` are pstack skills. They are not catalogue entries, so `route` must not list them as its destination.
+`poteto-mode`, `interrogate`, `how`, `why`, `recall`, `teach`, `tdd`, `architect`, `ketchup`, `setup-pstack`, `create-verification-skill`, and `maintain-verification-skill` are pstack skills. They are not catalogue entries.
 
 ## Tests
 
