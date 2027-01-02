@@ -1,15 +1,17 @@
 // Shift-left mechanical verification gate:
-//   1. Captures exact HEAD, index, tracked diff (no textconv) and untracked file
-//      type/mode/symlink-target/content digest before and after (raw Buffer paths).
+//   1. Captures exact HEAD, index, tracked diff (no textconv), initialized
+//      submodules recursively, and untracked file type/mode/symlink-target/content
+//      digest before and after (raw Buffer paths).
 //   2. Strips GIT_* env vars for both snapshots and the verified child command so
 //      caller env vars cannot redirect verification to another checkout.
-//   3. Fails closed (exit 3) on unresolved conflicts, git diff errors, unreadable
-//      untracked files, or mid-run mutations.
-//   4. Fails closed (exit 4) unless positive passing-test output is observed
-//      (or --allow-zero-tests is passed explicitly for non-test commands).
+//   3. Resolves Windows npm/npx shims directly to their JS CLI entrypoints.
+//   4. Fails closed (exit 3) on unresolved conflicts, git errors, unreadable
+//      untracked files, or mid-run mutations (including inside dirty submodules).
+//   5. Fails closed (exit 4) unless positive passing-test output is observed
+//      (rejecting empty/all-skipped/file-load-only runs unless --allow-zero-tests).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { VerdictError } from './verdict.mjs';
 
@@ -51,11 +53,29 @@ function splitNullBuffers(buf) {
   return out;
 }
 
-export function snapshotCheckout(cwd) {
+function parseSubmoduleLines(text) {
+  const entries = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (!line) continue;
+    const match = line.match(/^([ +-U])([0-9a-f]{40,64}) ([^(\r\n]+?)(?: \([^)]*\))?$/);
+    if (!match) {
+      throw new VerdictError(`unrecognized git submodule status line: ${line}`, 3);
+    }
+    entries.push({ flag: match[1], sha: match[2], relPath: match[3], raw: line });
+  }
+  return entries.sort((a, b) => a.relPath.localeCompare(b.relPath));
+}
+
+export function snapshotCheckout(cwd, visited = new Set()) {
   const root = git(cwd, ['rev-parse', '--show-toplevel'], { allowFail: true })?.trim();
   if (!root) throw new VerdictError('verify requires a git checkout', 2);
+  const canonicalRoot = realpathSync(root);
+  if (visited.has(canonicalRoot)) {
+    throw new VerdictError(`recursive submodule cycle at ${root}`, 3);
+  }
+  visited.add(canonicalRoot);
 
-  const unmerged = git(root, ['ls-files', '--unmerged']).trim();
+  let unmerged = git(root, ['ls-files', '--unmerged']).trim().length > 0;
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}'], { allowFail: true })?.trim() ?? null;
   const branch = git(root, ['branch', '--show-current'], { allowFail: true })?.trim() ?? '';
   const statusBuf = git(
@@ -110,12 +130,27 @@ export function snapshotCheckout(cwd) {
     hash.update('\0');
   }
 
+  // Inspect initialized submodules recursively so edits inside an already-dirty
+  // submodule cannot escape detection.
+  if (existsSync(path.join(root, '.gitmodules'))) {
+    const subStatus = git(root, ['submodule', 'status']);
+    for (const sub of parseSubmoduleLines(subStatus)) {
+      hash.update(`submodule:${sub.raw}\0`);
+      if (sub.flag === '-') continue;
+      if (sub.flag === 'U') unmerged = true;
+      const subDir = path.join(root, sub.relPath);
+      const child = snapshotCheckout(subDir, visited);
+      if (child.unmerged) unmerged = true;
+      hash.update(`submodule-digest:${sub.relPath}:${child.digest}\0`);
+    }
+  }
+
   return {
     root,
     head,
     branch,
     clean: statusBuf.length === 0,
-    unmerged: unmerged.length > 0,
+    unmerged,
     digest: hash.digest('hex'),
   };
 }
@@ -155,8 +190,32 @@ const ZERO_WORK_PATTERNS = [
   { pattern: /\b0\s+passed,\s*0\s+total\b/i, reason: '0 passed, 0 total' },
 ];
 
+const BARE_JS_FILE = /^\S+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
+
+// Node's built-in test runner reports `✔ path/to/file.js (12ms)` / `ok 1 - path/to/file.js`
+// with `tests 1` / `pass 1` when a file loads cleanly without registering any test cases.
+function isNodeFileLoadOnly(text) {
+  const hasNodeSummary = /^(?:ℹ|#)\s*tests\s+[1-9]\d*\s*$/im.test(text)
+    && /^(?:ℹ|#)\s*pass\s+[1-9]\d*\s*$/im.test(text);
+  if (!hasNodeSummary) return false;
+  const specPasses = [...text.matchAll(/^✔\s+(.+?)\s+\([\d.]+m?s\)\s*$/gm)].map((m) => m[1].trim());
+  if (specPasses.length > 0 && specPasses.every((name) => BARE_JS_FILE.test(name))) {
+    return true;
+  }
+  const tapPasses = [...text.matchAll(/^ok\s+\d+\s+-\s+(.+?)\s*$/gm)]
+    .map((m) => m[1].trim())
+    .filter((name) => !/#\s*(?:skip|todo)\b/i.test(name));
+  if (tapPasses.length > 0 && tapPasses.every((name) => BARE_JS_FILE.test(name))) {
+    return true;
+  }
+  return false;
+}
+
 export function detectZeroWork(output) {
   const text = String(output ?? '');
+  if (isNodeFileLoadOnly(text)) {
+    return 'Node test runner only loaded file(s) without executing test cases';
+  }
   if (STRONG_POSITIVE_PATTERNS.some((pattern) => pattern.test(text))) return null;
   for (const { pattern, reason } of EXPLICIT_ZERO_SUMMARY) {
     if (pattern.test(text)) return reason;
@@ -177,9 +236,47 @@ export function diffSnapshots(before, after) {
     reasons.push(`branch changed (${before.branch || 'detached'} -> ${after.branch || 'detached'})`);
   }
   if (before.digest !== after.digest && reasons.length === 0) {
-    reasons.push('index, tracked files or untracked files changed during the run');
+    reasons.push('index, tracked files, submodules or untracked files changed during the run');
   }
   return reasons;
+}
+
+// On Windows, `npm` and `npx` are `.cmd` batch shims that `spawnSync` cannot
+// execute directly without a shell. Resolve them to their underlying JS CLI
+// entrypoints and run through `process.execPath`, preserving exact argv boundaries.
+export function resolveCommand(
+  cmd,
+  args,
+  {
+    platform = process.platform,
+    env = process.env,
+    execPath = process.execPath,
+    exists = existsSync,
+  } = {},
+) {
+  if (platform !== 'win32') return { cmd, args };
+  const lower = path.basename(cmd).toLowerCase();
+  const isNpm = lower === 'npm' || lower === 'npm.cmd';
+  const isNpx = lower === 'npx' || lower === 'npx.cmd';
+  if (!isNpm && !isNpx) return { cmd, args };
+
+  const pathApi = path.win32;
+  if (isNpm && env.npm_execpath && /\.(?:[cm]?js)$/i.test(env.npm_execpath) && exists(env.npm_execpath)) {
+    return { cmd: execPath, args: [env.npm_execpath, ...args] };
+  }
+
+  const cliName = isNpm ? 'npm-cli.js' : 'npx-cli.js';
+  const dirs = [pathApi.dirname(execPath)];
+  for (const entry of String(env.PATH || env.Path || '').split(';')) {
+    if (entry.trim()) dirs.push(entry.trim());
+  }
+  for (const dir of dirs) {
+    const candidate = pathApi.join(dir, 'node_modules', 'npm', 'bin', cliName);
+    if (exists(candidate)) {
+      return { cmd: execPath, args: [candidate, ...args] };
+    }
+  }
+  return { cmd, args };
 }
 
 export function runVerify(argv, cwd = process.cwd()) {
@@ -202,10 +299,11 @@ export function runVerify(argv, cwd = process.cwd()) {
     return 3;
   }
 
-  const [cmd, ...args] = cmdArgs;
-  const result = spawnSync(cmd, args, {
+  const childEnv = cleanGitEnv();
+  const resolved = resolveCommand(cmdArgs[0], cmdArgs.slice(1), { env: childEnv });
+  const result = spawnSync(resolved.cmd, resolved.args, {
     cwd,
-    env: cleanGitEnv(),
+    env: childEnv,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -213,7 +311,7 @@ export function runVerify(argv, cwd = process.cwd()) {
   if (result.stderr) process.stderr.write(result.stderr);
 
   if (result.error) {
-    console.error(`verify: FAILED — could not run ${cmd}: ${result.error.message}`);
+    console.error(`verify: FAILED — could not run ${cmdArgs[0]}: ${result.error.message}`);
     return 2;
   }
   if (result.status !== 0) {

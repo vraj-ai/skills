@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmod, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveCommand } from '../delivery/ship-record/scripts/lib/verify.mjs';
 import { cleanup, fixtureEnv, makeTmpDir } from './helpers.js';
 
 const script = fileURLToPath(new URL('../delivery/ship-record/scripts/ship-record.mjs', import.meta.url));
@@ -21,9 +22,11 @@ function initRepo(cwd) {
 }
 
 function runVerify(cwd, ...args) {
+  const env = fixtureEnv();
+  delete env.NODE_TEST_CONTEXT;
   return spawnSync(process.execPath, [script, 'verify', ...args], {
     cwd,
-    env: fixtureEnv(),
+    env,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   });
@@ -292,4 +295,80 @@ test('verify fails closed (exit 3) on unreadable untracked files and catches non
     assert.equal(unreadable.status, 3);
     assert.match(unreadable.stderr, /cannot read untracked file/);
   }
+});
+
+test('verify rejects empty Node test files that register zero test cases', async (t) => {
+  const cwd = await makeTmpDir('vskills-verify-empty-node-');
+  t.after(() => cleanup(cwd));
+  initRepo(cwd);
+  await writeFile(path.join(cwd, 'empty.mjs'), 'export const value = 42;\n');
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'initial');
+
+  for (const reporter of ['spec', 'tap']) {
+    const res = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty.mjs');
+    assert.equal(res.status, 4, `expected exit 4 for empty Node file (${reporter}), got ${res.status}\n${res.stdout}\n${res.stderr}`);
+    assert.match(res.stderr, /only loaded file/);
+  }
+});
+
+test('verify catches mid-run edits inside an already-dirty git submodule', async (t) => {
+  const parent = await makeTmpDir('vskills-verify-sub-parent-');
+  const subSrc = await makeTmpDir('vskills-verify-sub-src-');
+  t.after(() => cleanup(parent, subSrc));
+
+  initRepo(subSrc);
+  await writeFile(path.join(subSrc, 'data.txt'), 'v1\n');
+  git(subSrc, 'add', '.');
+  git(subSrc, 'commit', '-qm', 'sub initial');
+
+  initRepo(parent);
+  await writeFile(path.join(parent, 'README.md'), 'parent\n');
+  git(parent, 'add', '.');
+  git(parent, 'commit', '-qm', 'parent initial');
+  git(parent, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', subSrc, 'sub');
+  git(parent, 'commit', '-qm', 'add submodule');
+
+  // Make the submodule already dirty before verification starts.
+  await writeFile(path.join(parent, 'sub', 'data.txt'), 'dirty-1\n');
+
+  // Rewriting the already-dirty submodule file mid-run must still fail closed (exit 3).
+  const res = runVerify(
+    parent,
+    '--',
+    process.execPath,
+    '-e',
+    'require("fs").writeFileSync("sub/data.txt", "dirty-2\\n"); console.log("pass 1");',
+  );
+  assert.equal(res.status, 3, res.stdout + res.stderr);
+  assert.match(res.stderr, /checkout mutated during verification/);
+});
+
+test('resolveCommand maps Windows npm/npx shims directly to node + npm-cli.js without a shell', () => {
+  const execPath = 'C:\\Program Files\\nodejs\\node.exe';
+  const expectedNpmCli = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js';
+  const expectedNpxCli = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js';
+  const exists = (p) => p === expectedNpmCli || p === expectedNpxCli;
+
+  assert.deepEqual(
+    resolveCommand('npm', ['test', '--', '--grep=a & b'], { platform: 'win32', env: {}, execPath, exists }),
+    { cmd: execPath, args: [expectedNpmCli, 'test', '--', '--grep=a & b'] },
+  );
+  assert.deepEqual(
+    resolveCommand('npx', ['@vskills/cli', 'list'], { platform: 'win32', env: {}, execPath, exists }),
+    { cmd: execPath, args: [expectedNpxCli, '@vskills/cli', 'list'] },
+  );
+  assert.deepEqual(
+    resolveCommand('npm', ['test'], {
+      platform: 'win32',
+      env: { npm_execpath: 'C:\\custom\\npm-cli.js' },
+      execPath,
+      exists: (p) => p === 'C:\\custom\\npm-cli.js',
+    }),
+    { cmd: execPath, args: ['C:\\custom\\npm-cli.js', 'test'] },
+  );
+  assert.deepEqual(
+    resolveCommand('npm', ['test'], { platform: 'linux', env: {}, execPath: '/usr/bin/node', exists: () => false }),
+    { cmd: 'npm', args: ['test'] },
+  );
 });
