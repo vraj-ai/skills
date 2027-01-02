@@ -1,9 +1,10 @@
 // Shift-left mechanical verification gate:
 //   1. Captures exact HEAD, index, tracked diff (no textconv) and untracked file
-//      type/mode/symlink-target/content digest before and after.
+//      type/mode/symlink-target/content digest before and after (raw Buffer paths).
 //   2. Strips GIT_* env vars for both snapshots and the verified child command so
 //      caller env vars cannot redirect verification to another checkout.
-//   3. Fails closed (exit 3) on unresolved conflicts, git diff errors or mid-run mutations.
+//   3. Fails closed (exit 3) on unresolved conflicts, git diff errors, unreadable
+//      untracked files, or mid-run mutations.
 //   4. Fails closed (exit 4) unless positive passing-test output is observed
 //      (or --allow-zero-tests is passed explicitly for non-test commands).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -21,12 +22,12 @@ function cleanGitEnv() {
   return env;
 }
 
-function git(cwd, args, { allowFail = false } = {}) {
+function git(cwd, args, { allowFail = false, encoding = 'utf8' } = {}) {
   try {
     return execFileSync('git', args, {
       cwd,
       env: cleanGitEnv(),
-      encoding: 'utf8',
+      encoding,
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -37,6 +38,19 @@ function git(cwd, args, { allowFail = false } = {}) {
   }
 }
 
+function splitNullBuffers(buf) {
+  const out = [];
+  let start = 0;
+  for (let i = 0; i < buf.length; i += 1) {
+    if (buf[i] === 0) {
+      if (i > start) out.push(buf.subarray(start, i));
+      start = i + 1;
+    }
+  }
+  if (start < buf.length) out.push(buf.subarray(start));
+  return out;
+}
+
 export function snapshotCheckout(cwd) {
   const root = git(cwd, ['rev-parse', '--show-toplevel'], { allowFail: true })?.trim();
   if (!root) throw new VerdictError('verify requires a git checkout', 2);
@@ -44,38 +58,54 @@ export function snapshotCheckout(cwd) {
   const unmerged = git(root, ['ls-files', '--unmerged']).trim();
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}'], { allowFail: true })?.trim() ?? null;
   const branch = git(root, ['branch', '--show-current'], { allowFail: true })?.trim() ?? '';
-  const status = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
+  const statusBuf = git(
+    root,
+    ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'],
+    { encoding: null },
+  );
 
   const hash = createHash('sha256');
-  hash.update(`head:${head ?? 'unborn'}\0branch:${branch}\0status:${status}\0`);
+  hash.update(`head:${head ?? 'unborn'}\0branch:${branch}\0status:`);
+  hash.update(statusBuf);
+  hash.update('\0');
 
   const stagedArgs = head
     ? ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', head, '--']
     : ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--'];
-  const stagedDiff = git(root, stagedArgs);
-  const worktreeDiff = git(root, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--']);
+  const stagedDiff = git(root, stagedArgs, { encoding: null });
+  const worktreeDiff = git(root, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--'], {
+    encoding: null,
+  });
   hash.update('staged:').update(stagedDiff).update('\0worktree:').update(worktreeDiff).update('\0');
 
-  const untracked = status
-    .split('\0')
-    .filter((entry) => entry.startsWith('?? '))
-    .map((entry) => entry.slice(3))
-    .sort();
-  for (const rel of untracked) {
-    const abs = path.join(root, rel);
-    hash.update(`untracked:${rel}:`);
+  const rootBuf = Buffer.from(root + path.sep);
+  const untracked = splitNullBuffers(statusBuf)
+    .filter((entry) => entry.length > 3 && entry[0] === 0x3f && entry[1] === 0x3f && entry[2] === 0x20)
+    .map((entry) => entry.subarray(3))
+    .sort(Buffer.compare);
+
+  for (const relBuf of untracked) {
+    const absPath = process.platform === 'win32'
+      ? path.join(root, relBuf.toString('utf8'))
+      : Buffer.concat([rootBuf, relBuf]);
+    hash.update('untracked:').update(relBuf).update(':');
+    let st;
     try {
-      const st = lstatSync(abs);
-      hash.update(`mode:${st.mode}:`);
+      st = lstatSync(absPath);
+    } catch (error) {
+      throw new VerdictError(`cannot stat untracked file during verification (${error.code ?? error.message})`, 3);
+    }
+    hash.update(`mode:${st.mode}:`);
+    try {
       if (st.isSymbolicLink()) {
-        hash.update('symlink:').update(readlinkSync(abs));
+        hash.update('symlink:').update(readlinkSync(absPath, { encoding: 'buffer' }));
       } else if (st.isFile()) {
-        hash.update('file:').update(readFileSync(abs));
+        hash.update('file:').update(readFileSync(absPath));
       } else {
         hash.update('other');
       }
-    } catch {
-      hash.update('missing');
+    } catch (error) {
+      throw new VerdictError(`cannot read untracked file during verification (${error.code ?? error.message})`, 3);
     }
     hash.update('\0');
   }
@@ -84,40 +114,51 @@ export function snapshotCheckout(cwd) {
     root,
     head,
     branch,
-    clean: status.length === 0,
+    clean: statusBuf.length === 0,
     unmerged: unmerged.length > 0,
     digest: hash.digest('hex'),
   };
 }
 
-// Explicit positive evidence that at least one real test executed and passed.
-// Deliberately excludes bare "tests N" (which matches all-skipped suites).
-const POSITIVE_TEST_PATTERNS = [
-  /(?:^|\s)(?:ℹ\s*)?(?:pass|passed)\s+[1-9]\d*\b/im,
+// Explicit zero-pass summary lines (e.g. Node TAP / spec `# pass 0` or `ℹ pass 0`)
+// override generic `ok 1 - group` suite wrapper lines when no positive pass count exists.
+const EXPLICIT_ZERO_SUMMARY = [
+  { pattern: /(?:^|\s)(?:ℹ|#)\s*pass\s+0\b/im, reason: 'reported 0 passing tests' },
+  { pattern: /(?:^|\s)(?:ℹ|#)\s*tests\s+0\b/im, reason: 'reported 0 tests' },
+];
+
+const STRONG_POSITIVE_PATTERNS = [
+  /(?:^|\s)(?:ℹ|#)\s*(?:pass|passed)\s+[1-9]\d*\b/im,
+  /(?:^|\s)(?:pass|passed)\s+[1-9]\d*\b/im,
   /\b[1-9]\d*\s+(?:passing|passed|tests?\s+passed)\b/i,
   /\bTests:\s*(?:[^,\n]*,\s*)?[1-9]\d*\s+passed\b/i,
   /\btest result: ok\.\s*[1-9]\d*\s+passed\b/i,
-  /^ok\t\S+/m,
-  /^ok\s+[1-9]\d*\b(?!.*#\s*(?:skip|todo)\b)/im,
+  /^ok[ ]*\t\S+(?!.*\[no tests to run\])/m,
 ];
 
+const TAP_POSITIVE_LINE = /^ok\s+[1-9]\d*\b(?!.*#\s*(?:skip|todo)\b)/im;
+
 const ZERO_WORK_PATTERNS = [
-  { pattern: /(?:^|\s)(?:ℹ\s*)?tests\s+0\b/im, reason: 'reported 0 tests' },
-  { pattern: /(?:^|\s)(?:ℹ\s*)?pass\s+0\b/im, reason: 'reported 0 passing tests' },
+  { pattern: /(?:^|\s)(?:ℹ|#)?\s*tests\s+0\b/im, reason: 'reported 0 tests' },
+  { pattern: /(?:^|\s)(?:ℹ|#)?\s*pass\s+0\b/im, reason: 'reported 0 passing tests' },
   { pattern: /\bTests:\s*0\s+total\b/i, reason: 'Tests: 0 total' },
   { pattern: /\bran\s+0\s+tests?\b/i, reason: 'ran 0 tests' },
   { pattern: /\brunning\s+0\s+tests?\b/i, reason: 'running 0 tests' },
   { pattern: /\bcollected\s+0\s+items?\b/i, reason: 'collected 0 items' },
   { pattern: /\bno\s+test\s+files?\s+found\b/i, reason: 'no test files found' },
   { pattern: /\bno\s+tests?\s+(?:ran|found|to\s+run)\b/i, reason: 'no tests ran' },
-  { pattern: /\[no test files\]/i, reason: 'no test files' },
+  { pattern: /\[no tests? (?:to run|files)\]/i, reason: 'no tests executed' },
   { pattern: /\b0\s+passing\b/i, reason: '0 passing' },
   { pattern: /\b0\s+passed,\s*0\s+total\b/i, reason: '0 passed, 0 total' },
 ];
 
 export function detectZeroWork(output) {
   const text = String(output ?? '');
-  if (POSITIVE_TEST_PATTERNS.some((pattern) => pattern.test(text))) return null;
+  if (STRONG_POSITIVE_PATTERNS.some((pattern) => pattern.test(text))) return null;
+  for (const { pattern, reason } of EXPLICIT_ZERO_SUMMARY) {
+    if (pattern.test(text)) return reason;
+  }
+  if (TAP_POSITIVE_LINE.test(text)) return null;
   for (const { pattern, reason } of ZERO_WORK_PATTERNS) {
     if (pattern.test(text)) return reason;
   }

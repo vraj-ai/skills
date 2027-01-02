@@ -41,13 +41,13 @@ test('verify passes on a stable checkout with passing test output', async (t) =>
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /verify: OK\s+head=[0-9a-f]{12}\s+clean=true/);
 
-  // Mixed Go output with one passing package and one [no test files] package must pass.
+  // Real Go output uses "ok  \t<pkg>" (spaces before tab) and may include [no test files] on other packages.
   const mixedGo = runVerify(
     cwd,
     '--',
     process.execPath,
     '-e',
-    'console.log("?   example.com/empty [no test files]\\nok\\texample.com/real\\t0.01s")',
+    'console.log("?   \\texample.com/empty\\t[no test files]\\nok  \\texample.com/real\\t0.012s")',
   );
   assert.equal(mixedGo.status, 0, mixedGo.stderr);
   assert.match(mixedGo.stdout, /verify: OK/);
@@ -184,6 +184,8 @@ test('verify fails closed (exit 4) on zero-work, empty, or all-skipped runs unle
     '',
     'ℹ tests 0\nℹ pass 0',
     'ℹ tests 1\nℹ pass 0\nℹ skipped 1',
+    'TAP version 13\n# Subtest: group\n    ok 1 - skipped # SKIP\n    1..1\nok 1 - group\n1..1\n# tests 1\n# pass 0\n# skipped 1\n',
+    'ok  \texample.com/empty\t0.001s [no tests to run]\n',
     'Tests: 0 total',
     'No test files found, exiting with code 0',
     'collected 0 items',
@@ -253,4 +255,39 @@ test('vskills record verify detects an older installed ship-record and tells the
   });
   assert.equal(res.status, 1);
   assert.match(res.stderr, /predates verify — run vskills update/);
+});
+
+test('verify fails closed (exit 3) on unreadable untracked files and catches non-UTF-8 untracked mutations', { skip: process.platform === 'win32' }, async (t) => {
+  const cwd = await makeTmpDir('vskills-verify-unreadable-');
+  t.after(async () => {
+    await chmod(path.join(cwd, 'writeonly.txt'), 0o644).catch(() => {});
+    await cleanup(cwd);
+  });
+  initRepo(cwd);
+  await writeFile(path.join(cwd, 'app.js'), 'export const x = 1;\n');
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'initial');
+
+  // Non-UTF-8 untracked filename mutation must be hashed and caught.
+  const rawName = Buffer.concat([Buffer.from(cwd + path.sep), Buffer.from([0x62, 0x61, 0x64, 0xff, 0x2e, 0x74, 0x78, 0x74])]);
+  await writeFile(rawName, 'before\n');
+  const mutateNonUtf8 = runVerify(
+    cwd,
+    '--',
+    process.execPath,
+    '-e',
+    'const fs = require("fs"); fs.writeFileSync(Buffer.from([0x62,0x61,0x64,0xff,0x2e,0x74,0x78,0x74]), "after\\n"); console.log("pass 1");',
+  );
+  assert.equal(mutateNonUtf8.status, 3);
+  await unlink(rawName);
+
+  // Write-only untracked file cannot be inspected, so verify must fail closed (exit 3).
+  if (process.getuid?.() !== 0) {
+    const secretFile = path.join(cwd, 'writeonly.txt');
+    await writeFile(secretFile, 'old\n');
+    await chmod(secretFile, 0o200);
+    const unreadable = runVerify(cwd, '--', process.execPath, '-e', 'console.log("pass 1")');
+    assert.equal(unreadable.status, 3);
+    assert.match(unreadable.stderr, /cannot read untracked file/);
+  }
 });
