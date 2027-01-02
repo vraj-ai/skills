@@ -421,9 +421,9 @@ function observeCommand(argv, explicit = false) {
     const prev = readObservation(dir, slug);
     const saved = previousCheckpoint(prev.data, slug, record);
     if (saved) capture.checkpoint = saved;
-    else if (
+    if (
       prev.unreadable
-      || (prev.data && (!validCapture(prev.data) || prev.data.slug !== slug || prev.data.priorUnresolved || prev.data.checkpoint))
+      || (prev.data && (!validCapture(prev.data) || prev.data.slug !== slug || prev.data.priorUnresolved || (prev.data.checkpoint && !saved)))
     ) {
       capture.priorUnresolved = true;
       capture.incomplete = true;

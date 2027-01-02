@@ -384,4 +384,26 @@ test('a corrupted local observation preserves uncertainty across check, hook, ex
     await ok(rx, 'handoff', 'import', 'job', '--from', bundle);
     assert.doesNotMatch(await ok(rx, 'check', 'job', '--summary'), /selected inputs match/, `${label} after hook`);
   }
+
+  // A valid nested checkpoint must not mask an invalid outer capture, mismatched slug, or priorUnresolved flag across hooks.
+  await ok(repo, 'checkpoint', 'job');
+  const validCheckpoint = JSON.parse(await fs.readFile(path.join(dir, 'job.observed.json'), 'utf8'));
+  const combos = [
+    ['invalid-outer-with-checkpoint', { version: 2, slug: 'job', checkpoint: validCheckpoint }],
+    ['mismatched-slug-with-checkpoint', { ...validCheckpoint, explicit: false, slug: 'other', checkpoint: validCheckpoint }],
+    ['prior-unresolved-with-checkpoint', { ...validCheckpoint, explicit: false, priorUnresolved: true, checkpoint: validCheckpoint }],
+  ];
+  for (const [label, obj] of combos) {
+    await fs.writeFile(path.join(dir, 'job.observed.json'), `${JSON.stringify(obj, null, 2)}\n`);
+    await ok(repo, 'observe');
+    const hookExport = await ok(repo, 'handoff', 'export', 'job', '--out', bundle);
+    assert.ok(hookExport.includes('handoff=written'), label);
+    const hookBundle = await fs.readFile(bundle, 'utf8');
+    assert.match(hookBundle, /"incomplete":true/, label);
+    assert.match(hookBundle, /"priorUnresolved":true/, label);
+    const rx = `${receiver}-${label}`;
+    git('clone', '-q', repo, rx);
+    await ok(rx, 'handoff', 'import', 'job', '--from', bundle);
+    assert.doesNotMatch(await ok(rx, 'check', 'job', '--summary'), /selected inputs match/, label);
+  }
 });
