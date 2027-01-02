@@ -235,14 +235,17 @@ function checkCommand(argv) {
   const { text } = readRecord(dir, slug);
   const { record, problems } = parseRecord(text);
   const state = headState(record);
-  const observation = readObservation(dir, slug);
+  const obs = readObservation(dir, slug);
+  const observation = obs.data;
   if (output) {
-    const view = recoveryView(dir, slug, text, record, problems, observation, state);
+    const view = recoveryView(dir, slug, text, record, problems, obs, state);
     console.log(output === '--json' ? JSON.stringify(view) : summary(view));
     return problems.length ? 1 : strict && !view.headMatches ? 3 : 0;
   }
   console.log(`${slug}  phase=${record.phase}  size=${record.size}  head: ${state}`);
-  if (observation) {
+  if (obs.unreadable) {
+    console.log('  observed: unreadable local observation');
+  } else if (observation) {
     const elapsed = Date.parse(observation.capturedAt) - Date.parse(record.time);
     let fresh = 'different head';
     if (record.head && String(observation.head).startsWith(record.head)) {
@@ -306,9 +309,9 @@ function observedPath(dir, slug) {
 
 function readObservation(dir, slug) {
   try {
-    return JSON.parse(readFileSync(observedPath(dir, slug), 'utf8'));
-  } catch {
-    return null;
+    return { data: JSON.parse(readFileSync(observedPath(dir, slug), 'utf8')), unreadable: false };
+  } catch (error) {
+    return { data: null, unreadable: error?.code !== 'ENOENT' };
   }
 }
 
@@ -324,7 +327,8 @@ function previousCheckpoint(observation, slug, record) {
     validCapture(saved) ? saved : null;
 }
 
-function evidence(dir, slug, text, record, observation) {
+function evidence(dir, slug, text, record, obs) {
+  const observation = obs?.data ?? null;
   const unknown = [];
   let source = null;
   let foreignSource = false;
@@ -337,16 +341,19 @@ function evidence(dir, slug, text, record, observation) {
   } catch (error) {
     if (error.code !== 'ENOENT') unknown.push('unreadable source evidence');
   }
+  if (obs?.unreadable) unknown.push('unreadable local observation');
   const bound = observation?.slug === slug && observation.recordId === recordId(text) && validCapture(observation);
   if (observation && !bound) unknown.push('local observation belongs to a different or unverified record');
+  if (bound && observation.priorUnresolved) unknown.push('unresolved earlier observation');
   const checkpoint = bound && observation.explicit ? null : previousCheckpoint(observation, slug, record);
   if (observation?.checkpoint && !checkpoint) unknown.push('unverified checkpoint');
   if (source && !samePosition(source.captured, source.attested)) unknown.push('source capture differs from attestation');
   return { unknown, source, bound, checkpoint, foreignSource };
 }
 
-function recoveryView(dir, slug, text, record, problems, observation, state) {
-  const { unknown, source, bound, checkpoint, foreignSource } = evidence(dir, slug, text, record, observation);
+function recoveryView(dir, slug, text, record, problems, obs, state) {
+  const observation = obs?.data ?? null;
+  const { unknown, source, bound, checkpoint, foreignSource } = evidence(dir, slug, text, record, obs);
   if (foreignSource) unknown.push('source belongs to a different task');
   if (!source && !bound && !checkpoint) unknown.push('no linked observation');
   const current = position([...pathsOf(source?.captured), ...pathsOf(checkpoint), ...pathsOf(bound && observation)]);
@@ -407,8 +414,13 @@ function observeCommand(argv, explicit = false) {
   // A stop hook must not silently certify edits made after the last checkpoint.
   if (explicit) capture.explicit = true;
   else {
-    const saved = previousCheckpoint(readObservation(dir, slug), slug, record);
+    const prev = readObservation(dir, slug);
+    const saved = previousCheckpoint(prev.data, slug, record);
     if (saved) capture.checkpoint = saved;
+    else if (prev.unreadable || prev.data?.priorUnresolved) {
+      capture.priorUnresolved = true;
+      capture.incomplete = true;
+    }
   }
   writeAtomic(observedPath(dir, slug), `${JSON.stringify(capture, null, 2)}\n`);
   console.log(`${slug}  observed  branch=${here.branch}  head=${here.head.slice(0, 12)}  dirty=${here.dirty.changed.length + here.dirty.untracked.length}  pushed=${here.pushed}`);
@@ -546,9 +558,10 @@ function handoffCommand(argv) {
 
   if (action === 'export') {
     const { text } = readRecord(dir, slug);
-    const observation = readObservation(dir, slug);
+    const obs = readObservation(dir, slug);
+    const observation = obs.data;
     const { record } = parseRecord(text);
-    const { source, bound, unknown, checkpoint, foreignSource } = evidence(dir, slug, text, record, observation);
+    const { source, bound, unknown, checkpoint, foreignSource } = evidence(dir, slug, text, record, obs);
     // Keep a reused slug's foreign source local only after a new task checkpoint.
     const needsCheckpoint = foreignSource && !checkpoint && !(bound && observation.explicit);
     const here = position();

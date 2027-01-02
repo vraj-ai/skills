@@ -331,3 +331,33 @@ test('a narrative edit and later hooks keep missing checkpoint inputs visible', 
     assert.match(await ok(repo, 'handoff', 'export', 'job'), /"priorUnresolved":true/);
   }
 });
+
+test('a corrupted local observation preserves uncertainty across check, hook, export and import', async t => {
+  const { repo, dir, write, git, receiver, bundle } = await fixture(t);
+  await write('draft.txt', 'missing work');
+  await ok(repo, 'checkpoint', 'job');
+  await fs.unlink(path.join(repo, 'draft.txt'));
+  await fs.writeFile(path.join(dir, 'job.observed.json'), '{corrupted-json');
+
+  const localView = await check(repo);
+  assert.ok(localView.unknown.some(u => u.includes('unreadable local observation')));
+  assert.match(await ok(repo, 'check', 'job'), /unreadable local observation/);
+
+  const exported = await ok(repo, 'handoff', 'export', 'job', '--out', bundle);
+  assert.ok(exported.includes('handoff=written'));
+  const rawBundle = await fs.readFile(bundle, 'utf8');
+  assert.match(rawBundle, /"incomplete":true/);
+  assert.match(rawBundle, /"priorUnresolved":true/);
+
+  git('clone', '-q', repo, receiver);
+  await ok(receiver, 'handoff', 'import', 'job', '--from', bundle);
+  const importedSummary = await ok(receiver, 'check', 'job', '--summary');
+  assert.doesNotMatch(importedSummary, /selected inputs match/);
+  assert.match(importedSummary, /unresolved earlier evidence|incomplete or excluded inputs/);
+
+  // A subsequent stop hook must not erase the corrupted checkpoint's uncertainty.
+  await ok(repo, 'observe');
+  const afterHook = await ok(repo, 'handoff', 'export', 'job');
+  assert.match(afterHook, /"incomplete":true/);
+  assert.match(afterHook, /"priorUnresolved":true/);
+});
