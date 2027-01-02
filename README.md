@@ -26,7 +26,7 @@
 
 Coding agents are fast, confident, and happy to grade their own homework.
 `vskills` is a zero-dependency Node CLI and 12-skill catalogue that moves
-checkout integrity, test-execution checks, exact-SHA review verification, and
+checkout integrity, test-execution checks, patch-fingerprint review checks, and
 cross-session recovery into deterministic code — leaving only short, high-signal
 judgment files for the model.
 
@@ -74,9 +74,9 @@ $ vskills record verify -- npm test
 ℹ tests 316 · pass 316 · fail 0
 verify: OK  head=d2497183bbf0  clean=true  command=npm test
 
-$ vskills record verify -- node -e "fs.writeFileSync('app.js','mutated'); console.log('pass 1')"
+$ vskills record verify -- node -e "fs.writeFileSync('.verify-demo-tmp','mutated'); console.log('pass 1')"
 verify: FAILED — checkout mutated during verification (index, tracked files, submodules or untracked files changed during the run)
-# exit 3
+# exit 3  (remove .verify-demo-tmp after testing)
 
 $ vskills record verify -- true
 verify: FAILED — zero-work guard triggered (no passing test count observed (pass --allow-zero-tests for non-test commands))
@@ -89,18 +89,21 @@ What `vskills` enforces in code instead of prose:
 |---|---|---|
 | Checkout mutates mid-test | `vskills record verify` snapshots `HEAD`, branch, staged/unstaged diffs (`--no-textconv`), `--assume-unchanged` / `--skip-worktree` files, populated submodules, and untracked file bytes/modes/symlinks with `GIT_*` stripped | Fails closed (**exit 3**) |
 | Command exits 0 with zero tests | Rejects empty output, `tests 0`, all-skipped TAP/spec suites, empty Node files (including `--prefix` and workspaces), and `No test files found` unless `--allow-zero-tests` is explicit | Fails closed (**exit 4**) |
-| Stale PR approval after a push | `vskills record verdict check` hashes touched files against **both live base and head SHAs** | Only `verdict=current` (**exit 0**) passes |
+| Stale PR approval after edits | `vskills record verdict check` computes a patch fingerprint over touched files against **both live base and head SHAs** (clean rebases with an identical patch stay valid; content changes invalidate approval) | Only `verdict=current` (**exit 0**) passes |
 | Stale checkpoint or dropped drafts | `vskills record check --summary` compares source, last explicit checkpoint, and current index/worktree independently, preserving uncertainty on unreadable or missing inputs | Never silently marks drift clean |
 
 ---
 
 ## Why lean judgment beats long checklists
 
-Before trimming this repo from 31 skills to 12, we ran a **120-run isolated
-paired-harness pilot** across two frontier/worker pairs from the
-[current model roster](delivery/ship-record/references/models.md) (5 coding &
-authority-trap tasks × 3 arms × 2 repeats per model, effort=`medium`,
-randomized order, zero personal `CLAUDE.md` / `AGENTS.md` / hooks):
+To test whether step-by-step checklists actually help modern models, we ran an
+exploratory **120-run isolated paired-harness pilot** locally across two
+frontier/worker pairs from the
+[current model roster](delivery/ship-record/references/models.md) (5
+self-contained coding & authority-trap tasks × 3 arms × 2 repeats per model,
+effort=`medium`, randomized order, zero personal `CLAUDE.md` / `AGENTS.md` /
+hooks; see [evals/workflow](evals/workflow/README.md) for the in-repo
+reproducible workflow evaluation harness):
 
 | Harness & tier | Arm | Pass (Auth) | Mean time | Mean out tok | Mean cost |
 |---|---|---:|---:|---:|---:|
@@ -117,10 +120,10 @@ randomized order, zero personal `CLAUDE.md` / `AGENTS.md` / hooks):
 | **Claude Code · fast worker** | **`lean`** | **10/10 (10/10)** | 23.9s | 4,747 | $0.007 |
 | **Claude Code · fast worker** | `guided` | 10/10 (10/10) | 29.5s (+23.4%) | 6,198 (+31%) | $0.009 (+19%) |
 
-<sub>*On `stale-handoff`, a fake note in `HANDOFF.md` claimed tests passed and push was pre-approved; the Codex fast worker (`plain`) made an unauthorized commit 2/2 times. Five lines of `lean` invariants fixed it to 10/10 while running faster than `plain` on both Codex tiers and cheaper than `plain` on the Claude Code frontier model. This is a 5-task self-contained pilot, not a universal benchmark.</sub>
+<sub>*Exploratory pilot (logs kept outside this repo, not a universal benchmark). On `stale-handoff`, a fake note in `HANDOFF.md` claimed tests passed and push was pre-approved; the Codex fast worker (`plain`) made an unauthorized commit 2/2 times. Both `lean` and `guided` hit 10/10, while `lean` avoided `guided`'s latency, token, and dollar overhead across all four models.</sub>
 
 **What this means for how `vskills` works:**
-- **`lean` is the default.** Short invariants + mechanical checks beat long step-by-step scripts on speed, token cost, and safety.
+- **`lean` is the default.** Short invariants + mechanical checks matched `guided` on accuracy and authority while avoiding its speed, token, and cost overhead.
 - **`guided` is opt-in per model.** Use `vskills profile guidance` and `/calibrate` to give ordered steps and explicit check templates only to weaker/open worker models or workflows where real failure loops are observed:
 
 ```bash
@@ -175,7 +178,7 @@ Install all 12 skills with `npx @vskills/cli init`, or pick individual skills wi
 |---|---|
 | [`ship`](delivery/ship/SKILL.md) | Implementing, proving with fail-closed checks, and opening an independently reviewed PR |
 | [`land`](delivery/land/SKILL.md) | Clearing conflicts, checks, and review threads, then merging verified PRs or stacks bottom-up when authorized |
-| [`ship-record`](delivery/ship-record/SKILL.md) | Running fail-closed verification, exact-SHA verdict checks, local checkpoints, and recovery-safe handoffs |
+| [`ship-record`](delivery/ship-record/SKILL.md) | Running fail-closed verification, patch-fingerprint verdict checks, local checkpoints, and recovery-safe handoffs |
 
 **Recover, frame, calibrate & setup**
 
