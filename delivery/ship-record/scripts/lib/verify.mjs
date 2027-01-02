@@ -289,9 +289,46 @@ const ZERO_WORK_PATTERNS = [
 
 const BARE_JS_FILE = /^[^\r\n]+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
 
-function expandWorkspacePattern(baseDir, pattern) {
+function expandBraces(pattern) {
+  const match = pattern.match(/\{([^{}]+)\}/);
+  if (!match) return [pattern];
+  const prefix = pattern.slice(0, match.index);
+  const suffix = pattern.slice(match.index + match[0].length);
+  const out = [];
+  for (const part of match[1].split(',')) {
+    for (const expanded of expandBraces(`${prefix}${part}${suffix}`)) out.push(expanded);
+  }
+  return out;
+}
+
+function globSegmentToRegex(seg) {
+  let src = '^';
+  for (let i = 0; i < seg.length; i += 1) {
+    const ch = seg[i];
+    if (ch === '*') src += '.*';
+    else if (ch === '?') src += '.';
+    else if (ch === '[') {
+      const close = seg.indexOf(']', i + 1);
+      if (close !== -1) {
+        let body = seg.slice(i + 1, close);
+        if (body.startsWith('!')) body = `^${body.slice(1)}`;
+        src += `[${body}]`;
+        i = close;
+      } else {
+        src += '\\[';
+      }
+    } else if (/[.+^${}()|\\]/.test(ch)) {
+      src += `\\${ch}`;
+    } else {
+      src += ch;
+    }
+  }
+  return new RegExp(`${src}$`);
+}
+
+function expandSingleWorkspacePattern(baseDir, pattern) {
   const cleaned = String(pattern ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  if (!cleaned || cleaned.startsWith('!')) return [];
+  if (!cleaned) return [];
   const segments = cleaned.split('/').filter(Boolean);
   let current = [baseDir];
   for (const seg of segments) {
@@ -310,8 +347,8 @@ function expandWorkspacePattern(baseDir, pattern) {
             }
           }
         }
-      } else if (seg.includes('*')) {
-        const re = new RegExp(`^${seg.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+      } else if (/[*?[]/.test(seg)) {
+        const re = globSegmentToRegex(seg);
         let entries = [];
         try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
         for (const ent of entries) {
@@ -330,7 +367,7 @@ function expandWorkspacePattern(baseDir, pattern) {
   return current;
 }
 
-function readWorkspaceDirs(baseDir) {
+function readWorkspaces(baseDir) {
   const pkgPath = path.join(baseDir, 'package.json');
   let pkg;
   try {
@@ -341,34 +378,85 @@ function readWorkspaceDirs(baseDir) {
   const raw = Array.isArray(pkg?.workspaces)
     ? pkg.workspaces
     : (Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : []);
-  const out = [];
-  for (const pattern of raw) {
-    for (const dir of expandWorkspacePattern(baseDir, pattern)) {
-      if (existsSync(path.join(dir, 'package.json'))) out.push(dir);
+  const included = new Set();
+  for (const entry of raw) {
+    const text = String(entry ?? '').trim();
+    if (!text) continue;
+    const negated = text.startsWith('!');
+    const body = negated ? text.slice(1) : text;
+    for (const expanded of expandBraces(body)) {
+      for (const dir of expandSingleWorkspacePattern(baseDir, expanded)) {
+        if (negated) included.delete(dir);
+        else included.add(dir);
+      }
     }
+  }
+  const out = [];
+  for (const dir of included) {
+    let wsPkg;
+    try {
+      wsPkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    } catch {
+      continue;
+    }
+    out.push({ dir, name: typeof wsPkg?.name === 'string' ? wsPkg.name : null });
   }
   return out;
 }
 
 function extractSearchDirs(cwd, cmdArgs = []) {
-  const roots = [];
-  if (cwd) roots.push(cwd);
+  const baseRoots = [];
+  const wsSelectors = [];
+  let allWorkspaces = false;
+  if (cwd) baseRoots.push(cwd);
   for (let i = 0; i < cmdArgs.length; i += 1) {
     const arg = cmdArgs[i];
     if (arg === '--') break;
-    const eqMatch = arg.match(/^--(?:prefix|cwd|dir|workspace)=(.+)$/);
-    if (eqMatch && cwd) {
-      roots.push(path.resolve(cwd, eqMatch[1]));
+    if (arg === '--workspaces' || arg === '-ws') {
+      allWorkspaces = true;
       continue;
     }
-    if ((arg === '--prefix' || arg === '--cwd' || arg === '--dir' || arg === '-C' || arg === '-w' || arg === '--workspace') && i + 1 < cmdArgs.length && cwd) {
-      roots.push(path.resolve(cwd, cmdArgs[i + 1]));
+    const wsEq = arg.match(/^--workspace=(.+)$/);
+    if (wsEq) {
+      wsSelectors.push(wsEq[1]);
+      continue;
+    }
+    if ((arg === '-w' || arg === '--workspace') && i + 1 < cmdArgs.length) {
+      wsSelectors.push(cmdArgs[i + 1]);
+      i += 1;
+      continue;
+    }
+    const dirEq = arg.match(/^--(?:prefix|cwd|dir)=(.+)$/);
+    if (dirEq && cwd) {
+      baseRoots.push(path.resolve(cwd, dirEq[1]));
+      continue;
+    }
+    if ((arg === '--prefix' || arg === '--cwd' || arg === '--dir' || arg === '-C') && i + 1 < cmdArgs.length && cwd) {
+      baseRoots.push(path.resolve(cwd, cmdArgs[i + 1]));
       i += 1;
     }
   }
-  const dirs = [...roots];
-  for (const base of roots) {
-    for (const wsDir of readWorkspaceDirs(base)) dirs.push(wsDir);
+
+  const dirs = [...baseRoots];
+  if (allWorkspaces || wsSelectors.length > 0) {
+    for (const base of baseRoots) {
+      const workspaces = readWorkspaces(base);
+      if (allWorkspaces) {
+        for (const ws of workspaces) dirs.push(ws.dir);
+      } else {
+        for (const sel of wsSelectors) {
+          const selPath = path.resolve(base, sel);
+          for (const ws of workspaces) {
+            if (ws.name === sel || path.resolve(ws.dir) === selPath) {
+              dirs.push(ws.dir);
+            }
+          }
+          try {
+            if (statSync(selPath).isDirectory()) dirs.push(selPath);
+          } catch {}
+        }
+      }
+    }
   }
   return [...new Set(dirs)];
 }

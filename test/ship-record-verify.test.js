@@ -380,9 +380,15 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
     assert.match(prefixEmpty.stderr, /only loaded file/);
   }
 
-  // Named npm workspace (--workspace=<pkgName>) and --workspaces where package name differs from dir.
+  // Named npm workspaces with brace/single-char globs ({packages,apps}/*, extra/pkg-?)
+  // plus scoping so unselected workspaces cannot cause false rejections.
   await mkdir(path.join(cwd, 'packages', 'pkg-a'), { recursive: true });
-  await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ name: 'root', private: true, workspaces: ['packages/*'] }));
+  await mkdir(path.join(cwd, 'apps', 'web'), { recursive: true });
+  await mkdir(path.join(cwd, 'extra', 'pkg-1'), { recursive: true });
+  await writeFile(
+    path.join(cwd, 'package.json'),
+    JSON.stringify({ name: 'root', private: true, workspaces: ['{packages,apps}/*', 'extra/pkg-?'] }),
+  );
   await writeFile(path.join(cwd, 'packages', 'pkg-a', 'empty-ws.mjs'), 'export const ws = 1;\n');
   await writeFile(
     path.join(cwd, 'packages', 'pkg-a', 'package.json'),
@@ -395,18 +401,47 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
       },
     }),
   );
+  await writeFile(path.join(cwd, 'apps', 'web', 'schema.json'), '{}\n');
+  await writeFile(
+    path.join(cwd, 'apps', 'web', 'package.json'),
+    JSON.stringify({ name: 'web-app', type: 'module', scripts: {} }),
+  );
+  await writeFile(path.join(cwd, 'extra', 'pkg-1', 'empty-q.mjs'), 'export const q = 1;\n');
+  await writeFile(
+    path.join(cwd, 'extra', 'pkg-1', 'package.json'),
+    JSON.stringify({
+      name: 'q-pkg',
+      type: 'module',
+      scripts: {
+        test: `${JSON.stringify(process.execPath)} --test --test-reporter=spec empty-q.mjs`,
+        'test:tap': `${JSON.stringify(process.execPath)} --test --test-reporter=tap empty-q.mjs`,
+      },
+    }),
+  );
+  await writeFile(
+    path.join(cwd, 'schema.test.mjs'),
+    'import { test } from "node:test";\ntest("schema.json", () => {});\n',
+  );
   git(cwd, 'add', '.');
-  git(cwd, 'commit', '-qm', 'add workspace');
+  git(cwd, 'commit', '-qm', 'add workspaces');
 
   for (const args of [
     ['npm', 'test', '--workspace=fixture-pkg'],
     ['npm', 'run', 'test:tap', '--workspace=fixture-pkg'],
-    ['npm', 'test', '--workspaces'],
-    ['npm', 'run', 'test:tap', '--workspaces'],
+    ['npm', 'test', '--workspace=q-pkg'],
+    ['npm', 'run', 'test:tap', '--workspace=q-pkg'],
+    ['npm', 'test', '--workspaces', '--if-present'],
+    ['npm', 'run', 'test:tap', '--workspaces', '--if-present'],
   ]) {
     const wsEmpty = runVerify(cwd, '--', ...args);
     assert.equal(wsEmpty.status, 4, `expected exit 4 for ${args.join(' ')}: ${wsEmpty.stdout}\n${wsEmpty.stderr}`);
     assert.match(wsEmpty.stderr, /only loaded file/);
+  }
+
+  // Unselected workspace file (apps/web/schema.json) must not reject root test named "schema.json".
+  for (const reporter of ['spec', 'tap']) {
+    const rootSchemaTest = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'schema.test.mjs');
+    assert.equal(rootSchemaTest.status, 0, `expected exit 0 for root test named schema.json (${reporter}): ${rootSchemaTest.stdout}\n${rootSchemaTest.stderr}`);
   }
 });
 
