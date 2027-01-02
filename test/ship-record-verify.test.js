@@ -297,18 +297,19 @@ test('verify fails closed (exit 3) on unreadable untracked files and catches non
   }
 });
 
-test('verify rejects empty Node test files (including spaces and combined with skipped suites)', async (t) => {
+test('verify rejects empty Node test files (extensionless, spaces, skipped suites) while accepting filename-like real tests', async (t) => {
   const cwd = await makeTmpDir('vskills-verify-empty-node-');
   t.after(() => cleanup(cwd));
   initRepo(cwd);
   await writeFile(path.join(cwd, 'empty file.mjs'), 'export const value = 42;\n');
+  await writeFile(path.join(cwd, 'empty'), 'const value = 42;\n');
   await writeFile(
     path.join(cwd, 'skip.test.mjs'),
     'import { describe, test } from "node:test";\ndescribe("grp", () => { test.skip("s1", () => {}); });\n',
   );
   await writeFile(
     path.join(cwd, 'real.test.mjs'),
-    'import { describe, test } from "node:test";\ndescribe("grp", () => { test("ok", () => {}); });\n',
+    'import { describe, test } from "node:test";\ndescribe("parser.js", () => { test("loads config.js", () => {}); });\n',
   );
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'initial');
@@ -317,6 +318,10 @@ test('verify rejects empty Node test files (including spaces and combined with s
     const emptyOnly = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty file.mjs');
     assert.equal(emptyOnly.status, 4, `expected exit 4 for empty file with spaces (${reporter}): ${emptyOnly.stdout}\n${emptyOnly.stderr}`);
     assert.match(emptyOnly.stderr, /only loaded file/);
+
+    const emptyExtless = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty');
+    assert.equal(emptyExtless.status, 4, `expected exit 4 for extensionless empty file (${reporter}): ${emptyExtless.stdout}\n${emptyExtless.stderr}`);
+    assert.match(emptyExtless.stderr, /only loaded file/);
 
     const emptyAndSkip = runVerify(
       cwd,
@@ -330,6 +335,16 @@ test('verify rejects empty Node test files (including spaces and combined with s
     assert.equal(emptyAndSkip.status, 4, `expected exit 4 for empty + skipped suite (${reporter}): ${emptyAndSkip.stdout}\n${emptyAndSkip.stderr}`);
     assert.match(emptyAndSkip.stderr, /only loaded file/);
 
+    const realFilenameTest = runVerify(
+      cwd,
+      '--',
+      process.execPath,
+      '--test',
+      `--test-reporter=${reporter}`,
+      'real.test.mjs',
+    );
+    assert.equal(realFilenameTest.status, 0, `expected exit 0 for real test named "loads config.js" (${reporter}): ${realFilenameTest.stdout}\n${realFilenameTest.stderr}`);
+
     const emptyAndReal = runVerify(
       cwd,
       '--',
@@ -341,6 +356,42 @@ test('verify rejects empty Node test files (including spaces and combined with s
     );
     assert.equal(emptyAndReal.status, 0, `expected exit 0 when real test runs (${reporter}): ${emptyAndReal.stdout}\n${emptyAndReal.stderr}`);
   }
+});
+
+test('verify catches mid-run edits to --assume-unchanged and --skip-worktree tracked files', async (t) => {
+  const cwd = await makeTmpDir('vskills-verify-assume-');
+  t.after(() => cleanup(cwd));
+  initRepo(cwd);
+  await writeFile(path.join(cwd, 'a.txt'), 'v1\n');
+  await writeFile(path.join(cwd, 'b.txt'), 'v1\n');
+  git(cwd, 'add', '.');
+  git(cwd, 'commit', '-qm', 'initial');
+  git(cwd, 'update-index', '--assume-unchanged', 'a.txt');
+  git(cwd, 'update-index', '--skip-worktree', 'b.txt');
+
+  const editAssume = runVerify(
+    cwd,
+    '--',
+    process.execPath,
+    '-e',
+    'require("fs").writeFileSync("a.txt", "v2\\n"); console.log("pass 1");',
+  );
+  assert.equal(editAssume.status, 3, editAssume.stdout + editAssume.stderr);
+  assert.match(editAssume.stderr, /checkout mutated during verification/);
+
+  // Already-modified assume-unchanged file must report clean=false even on a stable run.
+  const stableDirty = runVerify(cwd, '--', process.execPath, '-e', 'console.log("pass 1")');
+  assert.equal(stableDirty.status, 0, stableDirty.stderr);
+  assert.match(stableDirty.stdout, /clean=false/);
+
+  const editSkipWorktree = runVerify(
+    cwd,
+    '--',
+    process.execPath,
+    '-e',
+    'require("fs").writeFileSync("b.txt", "v2\\n"); console.log("pass 1");',
+  );
+  assert.equal(editSkipWorktree.status, 3, editSkipWorktree.stdout + editSkipWorktree.stderr);
 });
 
 test('verify catches mid-run edits inside submodules even when inactive, missing .gitmodules, or path has parentheses', async (t) => {
@@ -445,6 +496,16 @@ test('resolveCommand maps Windows npm/npx shims safely without hijacking explici
       exists: (p) => p === pinnedNpmCli || p === expectedNpmCli,
     }),
     { cmd: execPath, args: [pinnedNpmCli, 'test'] },
+  );
+  // Never rewrites drive-relative Windows paths like C:npm.cmd.
+  assert.deepEqual(
+    resolveCommand('C:npm.cmd', ['test'], {
+      platform: 'win32',
+      env: {},
+      execPath,
+      exists: () => true,
+    }),
+    { cmd: 'C:npm.cmd', args: ['test'] },
   );
   assert.deepEqual(
     resolveCommand('npm', ['test'], { platform: 'linux', env: {}, execPath: '/usr/bin/node', exists: () => false }),

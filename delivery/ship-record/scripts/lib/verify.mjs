@@ -11,7 +11,7 @@
 //      (rejecting empty/all-skipped/file-load-only runs unless --allow-zero-tests).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { VerdictError } from './verdict.mjs';
 
@@ -133,6 +133,54 @@ export function snapshotCheckout(cwd, visited = new Set()) {
     hash.update('\0');
   }
 
+  // Inspect tracked files flagged with --assume-unchanged (lowercase tag) or
+  // --skip-worktree ('S'), which git status and git diff skip by default.
+  let clean = statusBuf.length === 0;
+  const lsVerboseBuf = git(root, ['ls-files', '-v', '-z'], { encoding: null });
+  const hiddenTracked = splitNullBuffers(lsVerboseBuf)
+    .filter((entry) => entry.length > 2 && entry[1] === 0x20 && ((entry[0] >= 0x61 && entry[0] <= 0x7a) || entry[0] === 0x53))
+    .map((entry) => entry.subarray(2))
+    .sort(Buffer.compare);
+
+  for (const relBuf of hiddenTracked) {
+    const absPath = process.platform === 'win32'
+      ? path.join(root, relBuf.toString('utf8'))
+      : Buffer.concat([rootBuf, relBuf]);
+    hash.update('hidden-tracked:').update(relBuf).update(':');
+    let st;
+    try {
+      st = lstatSync(absPath);
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        hash.update('missing\0');
+        clean = false;
+        continue;
+      }
+      throw new VerdictError(`cannot stat tracked file during verification (${error.code ?? error.message})`, 3);
+    }
+    hash.update(`mode:${st.mode}:`);
+    let diskBytes = null;
+    try {
+      if (st.isSymbolicLink()) {
+        diskBytes = readlinkSync(absPath, { encoding: 'buffer' });
+        hash.update('symlink:').update(diskBytes);
+      } else if (st.isFile()) {
+        diskBytes = readFileSync(absPath);
+        hash.update('file:').update(diskBytes);
+      } else {
+        hash.update('other');
+      }
+    } catch (error) {
+      throw new VerdictError(`cannot read tracked file during verification (${error.code ?? error.message})`, 3);
+    }
+    hash.update('\0');
+    if (clean && diskBytes !== null) {
+      const relStr = relBuf.toString('utf8');
+      const indexed = git(root, ['cat-file', 'blob', `:${relStr}`], { encoding: null, allowFail: true });
+      if (!indexed || !indexed.equals(diskBytes)) clean = false;
+    }
+  }
+
   // Enumerate gitlinks directly from the index (mode 160000) so edits inside
   // populated submodules cannot escape even when .gitmodules is deleted,
   // submodule.<name>.active is false, or the path contains parentheses/spaces.
@@ -169,7 +217,7 @@ export function snapshotCheckout(cwd, visited = new Set()) {
     root,
     head,
     branch,
-    clean: statusBuf.length === 0,
+    clean,
     unmerged,
     digest: hash.digest('hex'),
   };
@@ -212,11 +260,22 @@ const ZERO_WORK_PATTERNS = [
 
 const BARE_JS_FILE = /^[^\r\n]+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
 
-// Node's built-in test runner reports `✔ path/to/file.js (12ms)` / `ok 1 - path/to/file.js`
+function isFileLoadLabel(name, cwd) {
+  if (cwd) {
+    try {
+      return statSync(path.resolve(cwd, name)).isFile();
+    } catch {
+      return false;
+    }
+  }
+  return BARE_JS_FILE.test(name);
+}
+
+// Node's built-in test runner reports `✔ path/to/file (12ms)` / `ok 1 - path/to/file`
 // with `tests 1` / `pass 1` when a file loads cleanly without registering any test cases.
-// Exclude suite wrappers (`▶ grp` ... `✔ grp` in spec; `type: 'suite'` YAML blocks in TAP)
-// so an empty file combined with an entirely skipped suite cannot spoof a real passing test.
-function isNodeFileLoadOnly(text) {
+// When `cwd` is known, verify labels against actual files on disk so extensionless empty
+// files are caught while real tests like `loads config.js` are never rejected.
+function isNodeFileLoadOnly(text, cwd = null) {
   const testsMatch = text.match(/^(?:ℹ|#)\s*tests\s+([1-9]\d*)\s*$/im);
   const passMatch = text.match(/^(?:ℹ|#)\s*pass\s+([1-9]\d*)\s*$/im);
   if (!testsMatch || !passMatch) return false;
@@ -247,7 +306,7 @@ function isNodeFileLoadOnly(text) {
       }
     }
   }
-  const specBareCount = specLeaves.filter((name) => BARE_JS_FILE.test(name)).length;
+  const specBareCount = specLeaves.filter((name) => isFileLoadLabel(name, cwd)).length;
   if (specLeaves.length > 0 && specBareCount === specLeaves.length) {
     return true;
   }
@@ -273,15 +332,15 @@ function isNodeFileLoadOnly(text) {
     }
     if (!isSuite) tapLeaves.push(name);
   }
-  if (tapLeaves.length > 0 && tapLeaves.every((name) => BARE_JS_FILE.test(name))) {
+  if (tapLeaves.length > 0 && tapLeaves.every((name) => isFileLoadLabel(name, cwd))) {
     return true;
   }
   return false;
 }
 
-export function detectZeroWork(output) {
+export function detectZeroWork(output, cwd = null) {
   const text = String(output ?? '');
-  if (isNodeFileLoadOnly(text)) {
+  if (isNodeFileLoadOnly(text, cwd)) {
     return 'Node test runner only loaded file(s) without executing test cases';
   }
   if (STRONG_POSITIVE_PATTERNS.some((pattern) => pattern.test(text))) return null;
@@ -330,8 +389,10 @@ export function resolveCommand(
   if (!isNpm && !isNpx) return { cmd, args };
 
   const cliName = isNpm ? 'npm-cli.js' : 'npx-cli.js';
-  const hasExplicitPath = /[\\/]/.test(cmd) || /^[a-z]:/i.test(cmd);
-  if (hasExplicitPath) {
+  if (/^[a-z]:(?![\\/])/i.test(cmd)) {
+    return { cmd, args };
+  }
+  if (/[\\/]/.test(cmd)) {
     const pinnedCandidate = pathApi.join(pathApi.dirname(cmd), 'node_modules', 'npm', 'bin', cliName);
     if (exists(pinnedCandidate)) {
       return { cmd: execPath, args: [pinnedCandidate, ...args] };
@@ -412,7 +473,7 @@ export function runVerify(argv, cwd = process.cwd()) {
   }
 
   if (!allowZeroTests) {
-    const zeroWork = detectZeroWork(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+    const zeroWork = detectZeroWork(`${result.stdout ?? ''}\n${result.stderr ?? ''}`, cwd);
     if (zeroWork) {
       console.error(`verify: FAILED — zero-work guard triggered (${zeroWork})`);
       return 4;
