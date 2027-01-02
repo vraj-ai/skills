@@ -360,4 +360,28 @@ test('a corrupted local observation preserves uncertainty across check, hook, ex
   const afterHook = await ok(repo, 'handoff', 'export', 'job');
   assert.match(afterHook, /"incomplete":true/);
   assert.match(afterHook, /"priorUnresolved":true/);
+
+  // Valid JSON `null` and structurally invalid `{}` must also preserve uncertainty (including after a hook).
+  for (const [label, payload] of [['null', 'null\n'], ['empty-object', '{}\n']]) {
+    await fs.writeFile(path.join(dir, 'job.observed.json'), payload);
+    const exportedBad = await ok(repo, 'handoff', 'export', 'job', '--out', bundle);
+    assert.ok(exportedBad.includes('handoff=written'), label);
+    const bundleText = await fs.readFile(bundle, 'utf8');
+    assert.match(bundleText, /"incomplete":true/, `${label} before hook`);
+    assert.match(bundleText, /"priorUnresolved":true/, `${label} before hook`);
+
+    const rx = `${receiver}-${label}`;
+    git('clone', '-q', repo, rx);
+    await ok(rx, 'handoff', 'import', 'job', '--from', bundle);
+    assert.doesNotMatch(await ok(rx, 'check', 'job', '--summary'), /selected inputs match/, label);
+
+    await ok(repo, 'observe');
+    const hookExport = await ok(repo, 'handoff', 'export', 'job', '--out', bundle);
+    assert.ok(hookExport.includes('handoff=written'), `${label} after hook`);
+    const hookBundle = await fs.readFile(bundle, 'utf8');
+    assert.match(hookBundle, /"incomplete":true/, `${label} after hook`);
+    assert.match(hookBundle, /"priorUnresolved":true/, `${label} after hook`);
+    await ok(rx, 'handoff', 'import', 'job', '--from', bundle);
+    assert.doesNotMatch(await ok(rx, 'check', 'job', '--summary'), /selected inputs match/, `${label} after hook`);
+  }
 });

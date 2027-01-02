@@ -309,7 +309,11 @@ function observedPath(dir, slug) {
 
 function readObservation(dir, slug) {
   try {
-    return { data: JSON.parse(readFileSync(observedPath(dir, slug), 'utf8')), unreadable: false };
+    const parsed = JSON.parse(readFileSync(observedPath(dir, slug), 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { data: null, unreadable: true };
+    }
+    return { data: parsed, unreadable: false };
   } catch (error) {
     return { data: null, unreadable: error?.code !== 'ENOENT' };
   }
@@ -417,7 +421,10 @@ function observeCommand(argv, explicit = false) {
     const prev = readObservation(dir, slug);
     const saved = previousCheckpoint(prev.data, slug, record);
     if (saved) capture.checkpoint = saved;
-    else if (prev.unreadable || prev.data?.priorUnresolved) {
+    else if (
+      prev.unreadable
+      || (prev.data && (!validCapture(prev.data) || prev.data.slug !== slug || prev.data.priorUnresolved || prev.data.checkpoint))
+    ) {
       capture.priorUnresolved = true;
       capture.incomplete = true;
     }
