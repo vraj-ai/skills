@@ -428,9 +428,12 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
   for (const args of [
     ['npm', 'test', '--workspace=fixture-pkg'],
     ['npm', 'run', 'test:tap', '--workspace=fixture-pkg'],
+    ['npm', 'test', '--workspace=packages'],
+    ['npm', 'run', 'test:tap', '-w', './packages'],
     ['npm', 'test', '--workspace=q-pkg'],
     ['npm', 'run', 'test:tap', '--workspace=q-pkg'],
     ['npm', 'test', '--workspaces', '--if-present'],
+    ['npm', 'test', '--workspaces=true', '--if-present'],
     ['npm', 'run', 'test:tap', '--workspaces', '--if-present'],
   ]) {
     const wsEmpty = runVerify(cwd, '--', ...args);

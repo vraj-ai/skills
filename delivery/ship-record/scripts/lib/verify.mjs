@@ -412,11 +412,15 @@ function extractSearchDirs(cwd, cmdArgs = []) {
   for (let i = 0; i < cmdArgs.length; i += 1) {
     const arg = cmdArgs[i];
     if (arg === '--') break;
-    if (arg === '--workspaces' || arg === '-ws') {
+    if (arg === '--workspaces' || arg === '-ws' || /^(?:--workspaces|-ws)=true$/i.test(arg)) {
       allWorkspaces = true;
       continue;
     }
-    const wsEq = arg.match(/^--workspace=(.+)$/);
+    if (/^(?:--workspaces|-ws)=false$/i.test(arg)) {
+      allWorkspaces = false;
+      continue;
+    }
+    const wsEq = arg.match(/^(?:--workspace|-w)=(.+)$/);
     if (wsEq) {
       wsSelectors.push(wsEq[1]);
       continue;
@@ -447,7 +451,9 @@ function extractSearchDirs(cwd, cmdArgs = []) {
         for (const sel of wsSelectors) {
           const selPath = path.resolve(base, sel);
           for (const ws of workspaces) {
-            if (ws.name === sel || path.resolve(ws.dir) === selPath) {
+            const relFromSel = path.relative(selPath, path.resolve(ws.dir));
+            const underSel = relFromSel === '' || (!relFromSel.startsWith('..') && !path.isAbsolute(relFromSel));
+            if (ws.name === sel || underSel) {
               dirs.push(ws.dir);
             }
           }
