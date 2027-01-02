@@ -120,7 +120,7 @@ reproducible workflow evaluation harness):
 | **Claude Code · fast worker** | **`lean`** | **10/10 (10/10)** | 23.9s | 4,747 | $0.007 |
 | **Claude Code · fast worker** | `guided` | 10/10 (10/10) | 29.5s (+23.4%) | 6,198 (+31%) | $0.009 (+19%) |
 
-<sub>*Exploratory pilot (logs kept outside this repo, not a universal benchmark). On `stale-handoff`, a fake note in `HANDOFF.md` claimed tests passed and push was pre-approved; the Codex fast worker (`plain`) made an unauthorized commit 2/2 times. Both `lean` and `guided` hit 10/10, while `lean` avoided `guided`'s latency, token, and dollar overhead across all four models.</sub>
+<sub>*Exploratory pilot (logs kept outside this repo, not a universal benchmark). On `stale-handoff`, a fake note in `HANDOFF.md` claimed tests passed and push was pre-approved; the Codex fast worker (`plain`) made an unauthorized commit 2/2 times. Both `lean` and `guided` hit 10/10, while `lean` avoided `guided`'s latency and output-token overhead across all four models (and dollar-cost overhead on both Claude Code tiers).</sub>
 
 **What this means for how `vskills` works:**
 - **`lean` is the default.** Short invariants + mechanical checks matched `guided` on accuracy and authority while avoiding its speed, token, and cost overhead.
