@@ -9,32 +9,53 @@
   <img src="https://img.shields.io/badge/runtime%20deps-0-3fb950" alt="zero runtime dependencies">
 </p>
 
-<h3 align="center">A lean, model-aware workflow for coding agents — from rough idea to verified, merged PR.</h3>
+<h3 align="center"><code>/ship</code> opens a verified PR. <code>/land</code> merges it only when you say so.</h3>
 
 <p align="center">
+  <a href="#why-mechanical-checks">Verify guard</a> ·
   <a href="#the-workflow">Workflow</a> ·
   <a href="#model-tier-guidance">Model tiers</a> ·
   <a href="#set-it-up">Set it up</a> ·
-  <a href="#agent-setup-runbook">Agent runbook</a> ·
   <a href="#the-skills">All 12 skills</a> ·
   <a href="#cli-reference">CLI</a>
 </p>
 
 **Code, types, and tests enforce mechanics. Skills hold only durable judgment.**
 
-Coding agents are fast, confident, and happy to grade their own homework. Heavy
-procedural playbooks slow frontier models down, while smaller worker models
-drift without clear guardrails. `vskills` is a compact 12-skill catalogue and
-zero-dependency installer built around three ideas:
+Coding agents are fast, confident, and happy to grade their own homework.
+`vskills` is a zero-dependency Node CLI and 12-skill catalogue built around two
+everyday commands (`/ship` and `/land`) plus ten compact supporting skills:
 
-1. **Decide before coding** — durable principles, measurable project goals, and
-   empirical research instead of guesswork.
-2. **Shift verification left into code** — fail-closed checkout stability and
-   zero-work checks (`vskills record verify`), exact-SHA independent review
-   verdicts (`vskills record verdict check`), and local resumable records.
-3. **Adapt guidance to the model tier** — keep instructions `lean` for frontier
-   models and `guided` with explicit steps and check templates for smaller or
-   cheaper worker models, calibrated from real friction via `/calibrate`.
+1. **Mechanical proof before PRs** — `vskills record verify` fails closed if
+   `HEAD`, staged files, working tree diffs, or untracked files/symlinks mutate
+   mid-run, or if a passing command produced no passing test count;
+   `vskills record verdict check` verifies exact-SHA independent review.
+2. **Decide before coding** — three short judgment files (`/design-principles`,
+   `/project-goals`, `/empirical-research`) settle invariants, verification
+   bars, and falsifying checks up front.
+3. **Model-tier guidance (`lean` vs `guided`)** — lets a lead shape delegation
+   briefs by model capability (`lean` constraints for frontier models, `guided`
+   ordered steps and check templates for smaller/worker models), calibrated from
+   real friction via `/calibrate`.
+
+## Why mechanical checks
+
+Prompts alone don't stop a false pass when a test run mutates the checkout or
+executes zero tests. `vskills record verify` turns both failures into exit codes:
+
+```text
+$ vskills record verify -- npm test
+ℹ tests 267 · pass 267 · fail 0
+verify: OK  head=f9a691a4fe11  clean=true  command=npm test
+
+$ vskills record verify -- node -e "fs.writeFileSync('app.js','changed'); console.log('pass 1')"
+verify: FAILED — checkout mutated during verification (index, tracked files or untracked files changed during the run)
+# exit 3
+
+$ vskills record verify -- true
+verify: FAILED — zero-work guard triggered (no passing test count observed (pass --allow-zero-tests for non-test commands))
+# exit 4
+```
 
 **Setting this up with an agent?** Give it this repo and the
 [prompt below](#set-it-up). It needs no other context.
@@ -77,9 +98,13 @@ spend.
 
 ## Model-tier guidance
 
-Not every model wants the same prompt density. Frontier models get hindered by
-rigid step-by-step scripts; smaller or cheaper worker models miss steps without
-them. `vskills` models this explicitly with two tiers:
+Different model tiers respond differently to prompt density — the working
+hypothesis behind `vskills` guidance tiers is that frontier models work best
+with short judgment files and mechanical checks, while smaller or cheaper worker
+models benefit from explicit step ordering and verification templates. Guidance
+tiers do not rewrite installed skills; they shape the briefs a lead writes for
+delegated models (resolved from saved overrides first, then a model-name
+heuristic, then `defaultTier`):
 
 - **`lean`** (frontier models) — concise judgment, constraints, invariants, and
   verification bars. No hand-holding or boilerplate ceremony.
@@ -120,9 +145,14 @@ npm install -g .
 vskills doctor --offline
 ```
 
-**From npm.** `npx @vskills/cli init` installs the recommended catalogue without
-a clone. Check `npm view @vskills/cli version` if you want the latest release
-directly from GitHub.
+**From npm.** `npx @vskills/cli init` installs the latest published npm release
+without a clone (check `npm view @vskills/cli version`; clone this repo directly
+when you want unreleased changes on `main`).
+
+> **What `vskills init` touches (and how to undo it)**
+> - **Writes only:** copies managed skills into `~/.agents/skills/<name>` (`%USERPROFILE%\.agents\skills\<name>` on Windows), stores `.vskills-config.json` and `.vskills-manifest.json` there, and links them into each configured target (default: `~/.claude/skills/<name>`).
+> - **Never touches:** your repos, git config, shell rc files, or foreign non-colliding skills. Any conflicting skill overwritten by `--yes` or `--force` is moved intact into `~/.agents/skills/.vskills-backup/` first.
+> - **To undo:** remove the symlinks from your target directory (e.g. `~/.claude/skills/<name>`) and delete `~/.agents/skills/<name>` plus `.vskills-manifest.json` / `.vskills-config.json`.
 
 ## Agent setup runbook
 
@@ -164,10 +194,13 @@ linked into each directory in `targets` (default: `~/.claude/skills`).
 | Cursor | Reads `~/.claude/skills` automatically. |
 | Anything else | Merge its user-level skills directory as an absolute path into `~/.agents/skills/.vskills-config.json` under `targets`. |
 
-**4. Install the catalogue.**
+**4. Install the catalogue.** If step 1 found unmanaged skills with the same
+names as this catalogue, stop and ask the user before continuing — `--yes`
+overwrites conflicting same-named skills after moving the old copies into
+`~/.agents/skills/.vskills-backup/`.
 
 ```bash
-node bin/vskills.js init --yes        # or: node bin/vskills.js update
+node bin/vskills.js init --yes        # or: node bin/vskills.js update (skips local edits)
 node bin/vskills.js doctor --offline
 ```
 
@@ -218,9 +251,10 @@ frontier model roster rather than duplicating model lists across repos.
   repair round, or agent dispatch. **Feature** work, stacks, and pauses always
   checkpoint a local record in `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md`.
 - **Fail-closed verification.** Wrap key test commands in
-  `vskills record verify -- <cmd>` to fail closed if `HEAD`, staged files,
-  working tree diffs, or untracked files mutate mid-run (exit 3), or if a
-  passing runner executed zero tests (exit 4). Run
+  `vskills record verify -- <cmd>` to isolate `GIT_*` env vars, fail closed if
+  `HEAD`, staged files, working tree diffs, or untracked files/symlinks mutate
+  mid-run (exit 3), and require positive passing-test output unless
+  `--allow-zero-tests` is passed explicitly (exit 4). Run
   [check-quality.mjs](delivery/ship/scripts/check-quality.mjs) when tests or
   thresholds change.
 - **Exact-SHA independent review.** `/land` verifies independent approvals

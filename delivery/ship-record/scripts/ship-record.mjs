@@ -637,12 +637,13 @@ function main(argv) {
 }
 
 try {
-  process.exit(main(process.argv.slice(2)));
+  process.exitCode = main(process.argv.slice(2));
 } catch (error) {
   if (error instanceof VerdictError) {
     console.error(error.message);
-    process.exit(error.exitCode);
+    process.exitCode = error.exitCode;
+  } else {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
   }
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(2);
 }

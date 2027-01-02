@@ -1,10 +1,14 @@
 // Shift-left mechanical verification gate:
-//   1. Captures exact HEAD, index, tracked diff and untracked file digest before and after.
-//   2. Fails closed (exit 3) if the checkout has unresolved conflicts or mutates mid-run.
-//   3. Fails closed (exit 4) if a passing command appears to have executed zero tests.
+//   1. Captures exact HEAD, index, tracked diff (no textconv) and untracked file
+//      type/mode/symlink-target/content digest before and after.
+//   2. Strips GIT_* env vars for both snapshots and the verified child command so
+//      caller env vars cannot redirect verification to another checkout.
+//   3. Fails closed (exit 3) on unresolved conflicts, git diff errors or mid-run mutations.
+//   4. Fails closed (exit 4) unless positive passing-test output is observed
+//      (or --allow-zero-tests is passed explicitly for non-test commands).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
 import { VerdictError } from './verdict.mjs';
 
@@ -24,11 +28,12 @@ function git(cwd, args, { allowFail = false } = {}) {
       env: cleanGitEnv(),
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (error) {
     if (allowFail) return null;
-    throw error;
+    const detail = String(error.stderr || error.message || '').trim();
+    throw new VerdictError(`git ${args[0]} failed while inspecting checkout${detail ? `: ${detail}` : ''}`, 3);
   }
 }
 
@@ -36,18 +41,19 @@ export function snapshotCheckout(cwd) {
   const root = git(cwd, ['rev-parse', '--show-toplevel'], { allowFail: true })?.trim();
   if (!root) throw new VerdictError('verify requires a git checkout', 2);
 
-  const unmerged = git(root, ['ls-files', '--unmerged'], { allowFail: true })?.trim() ?? '';
+  const unmerged = git(root, ['ls-files', '--unmerged']).trim();
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}'], { allowFail: true })?.trim() ?? null;
   const branch = git(root, ['branch', '--show-current'], { allowFail: true })?.trim() ?? '';
-  const status = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']) ?? '';
+  const status = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
 
   const hash = createHash('sha256');
   hash.update(`head:${head ?? 'unborn'}\0branch:${branch}\0status:${status}\0`);
 
-  const stagedDiff = head
-    ? (git(root, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', head, '--'], { allowFail: true }) ?? '')
-    : (git(root, ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--'], { allowFail: true }) ?? '');
-  const worktreeDiff = git(root, ['diff', '--binary', '--no-color', '--no-ext-diff', '--'], { allowFail: true }) ?? '';
+  const stagedArgs = head
+    ? ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', head, '--']
+    : ['diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--'];
+  const stagedDiff = git(root, stagedArgs);
+  const worktreeDiff = git(root, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--']);
   hash.update('staged:').update(stagedDiff).update('\0worktree:').update(worktreeDiff).update('\0');
 
   const untracked = status
@@ -60,8 +66,14 @@ export function snapshotCheckout(cwd) {
     hash.update(`untracked:${rel}:`);
     try {
       const st = lstatSync(abs);
-      if (st.isFile()) hash.update(readFileSync(abs));
-      else hash.update(`mode:${st.mode}`);
+      hash.update(`mode:${st.mode}:`);
+      if (st.isSymbolicLink()) {
+        hash.update('symlink:').update(readlinkSync(abs));
+      } else if (st.isFile()) {
+        hash.update('file:').update(readFileSync(abs));
+      } else {
+        hash.update('other');
+      }
     } catch {
       hash.update('missing');
     }
@@ -78,18 +90,25 @@ export function snapshotCheckout(cwd) {
   };
 }
 
+// Explicit positive evidence that at least one real test executed and passed.
+// Deliberately excludes bare "tests N" (which matches all-skipped suites).
 const POSITIVE_TEST_PATTERNS = [
   /(?:^|\s)(?:ℹ\s*)?(?:pass|passed)\s+[1-9]\d*\b/im,
   /\b[1-9]\d*\s+(?:passing|passed|tests?\s+passed)\b/i,
-  /\btests?\s+[1-9]\d*\b/i,
+  /\bTests:\s*(?:[^,\n]*,\s*)?[1-9]\d*\s+passed\b/i,
   /\btest result: ok\.\s*[1-9]\d*\s+passed\b/i,
+  /^ok\t\S+/m,
+  /^ok\s+[1-9]\d*\b(?!.*#\s*(?:skip|todo)\b)/im,
 ];
 
 const ZERO_WORK_PATTERNS = [
   { pattern: /(?:^|\s)(?:ℹ\s*)?tests\s+0\b/im, reason: 'reported 0 tests' },
+  { pattern: /(?:^|\s)(?:ℹ\s*)?pass\s+0\b/im, reason: 'reported 0 passing tests' },
+  { pattern: /\bTests:\s*0\s+total\b/i, reason: 'Tests: 0 total' },
   { pattern: /\bran\s+0\s+tests?\b/i, reason: 'ran 0 tests' },
   { pattern: /\brunning\s+0\s+tests?\b/i, reason: 'running 0 tests' },
   { pattern: /\bcollected\s+0\s+items?\b/i, reason: 'collected 0 items' },
+  { pattern: /\bno\s+test\s+files?\s+found\b/i, reason: 'no test files found' },
   { pattern: /\bno\s+tests?\s+(?:ran|found|to\s+run)\b/i, reason: 'no tests ran' },
   { pattern: /\[no test files\]/i, reason: 'no test files' },
   { pattern: /\b0\s+passing\b/i, reason: '0 passing' },
@@ -102,7 +121,7 @@ export function detectZeroWork(output) {
   for (const { pattern, reason } of ZERO_WORK_PATTERNS) {
     if (pattern.test(text)) return reason;
   }
-  return null;
+  return 'no passing test count observed (pass --allow-zero-tests for non-test commands)';
 }
 
 export function diffSnapshots(before, after) {
@@ -140,7 +159,12 @@ export function runVerify(argv, cwd = process.cwd()) {
   }
 
   const [cmd, ...args] = cmdArgs;
-  const result = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(cmd, args, {
+    cwd,
+    env: cleanGitEnv(),
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
 

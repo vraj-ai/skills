@@ -2,7 +2,7 @@
 name: calibrate
 version: 2.0.0
 description: Calibrate personal agent workflows, model-tier guidance (lean for frontier models, guided for smaller or worker models) and skills from recurring friction, past conversations, corrections and verified outcomes. Prefers mechanical checks over prose and cuts zero-lift rules.
-dependencies: [ship-record]
+dependencies: [ship-record, design-principles, project-goals, empirical-research]
 recommended: true
 argument-hint: "[project, model, threads, or date range]"
 ---

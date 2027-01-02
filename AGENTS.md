@@ -8,7 +8,7 @@ Asked to install or set up vskills for someone? Follow the [agent setup runbook]
 
 - `/design-principles`, `/project-goals`, and `/empirical-research` settle tradeoffs, verification bars, and empirical questions before coding.
 - `/ship` owns delivery through a verified, ready-to-review PR. Apply pstack `/poteto-mode` inside complex deliveries. Keep pstack installed separately and out of this repo.
-- `/land` checks PR readiness and merges when the owner asks to land. Unrequested self-merge is off (fleet ADR 0003).
+- `/land` checks PR readiness and merges when the owner asks to land. Unrequested self-merge is off.
 - `/vframe` handles terminology and rewrites. Honor an explicit request for pstack's original `/reframe`.
 - `/snapshot` saves unfinished work in the Git common directory, never in a commit. `/resume-work` reconciles it.
 - `/catchup` gives a read-only recap of an old thread. `/calibrate` improves workflow defaults, model-tier guidance (`lean` vs `guided`), and prunes zero-lift rules.
@@ -25,7 +25,7 @@ GitHub Issues on `vraj-ai/skills` via `gh`. This repo does not commit `docs/` or
 
 ## Authority
 
-Do not force-push `main` or commit secrets. Open ready-to-review PRs. Opening a PR is the delivery. When Vraj asks to land a PR or stack, including through `/land`, that request is the merge approval for those PRs. Merge bottom-up once required checks pass, an independent reviewer approves the current patch, and conflicts and review threads are resolved. A readiness check or a handoff from `/ship` stops before merge. Otherwise do not merge.
+Do not force-push `main` or commit secrets. Open ready-to-review PRs. Opening a PR is the delivery. When the owner asks to land a PR or stack, including through `/land`, that request is the merge approval for those PRs. Merge bottom-up once required checks pass, an independent reviewer approves the current patch, and conflicts and review threads are resolved. A readiness check or a handoff from `/ship` stops before merge. Otherwise do not merge.
 
 ## Reassess updates
 

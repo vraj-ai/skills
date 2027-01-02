@@ -32,6 +32,12 @@ test('heuristic model-tier resolution classifies frontier models lean and worker
     source: 'default',
     notes: [],
   });
+  // Prototype properties like constructor or toString must never resolve as overrides.
+  for (const protoKey of ['constructor', 'toString', 'valueOf']) {
+    const resolved = resolveGuidance(protoKey, { defaultTier: 'lean', models: {} });
+    assert.equal(resolved.source, 'default');
+    assert.equal(resolved.tier, 'lean');
+  }
 });
 
 test('explicit model overrides beat heuristics and attach guidance to planned teams', () => {
@@ -126,6 +132,11 @@ test('vskills profile guidance CLI validates input, preserves unrelated keys and
     tier: 'guided',
     source: 'override',
     notes: ['reproduce first'],
+  });
+  // Updating only defaultTier preserves existing model overrides.
+  assert.deepEqual(ok('guidance', 'set', JSON.stringify({ defaultTier: 'guided' })), {
+    defaultTier: 'guided',
+    models: { 'custom-worker': { tier: 'guided', notes: ['reproduce first'] } },
   });
   assert.equal(JSON.parse(await readFile(config, 'utf8')).extra, 42);
 });

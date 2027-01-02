@@ -27,7 +27,7 @@ Prior attempts that failed or were reverted, and why.
 ## Design
 Data shape. The chosen design, and where its sketch and rationale live.
 Rejected alternatives, one line each with the reason.
-Grill answers, as the decisions the user made.
+Settled product decisions made with the user.
 
 ## Work
 | Issue | Branch | PR | Head | Verification | State |

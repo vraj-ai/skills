@@ -53,7 +53,9 @@ export function checkGuidance(guidance) {
 export function resolveGuidance(model, guidance = null) {
   if (!modelId(model)) throw Error('invalid model ID');
   if (guidance) checkGuidance(guidance);
-  const override = guidance?.models?.[model];
+  const override = guidance?.models && Object.hasOwn(guidance.models, model)
+    ? guidance.models[model]
+    : null;
   if (override) {
     return {
       model,
@@ -227,8 +229,8 @@ export async function runProfile(installRoot, args) {
       const next = JSON.parse(args[2]);
       checkGuidance(next);
       const normalized = {
-        defaultTier: next.defaultTier ?? 'lean',
-        models: next.models ?? {},
+        defaultTier: next.defaultTier ?? saved.defaultTier ?? 'lean',
+        models: next.models !== undefined ? next.models : (saved.models ?? {}),
       };
       await writeConfig(installRoot, { guidance: normalized });
       return normalized;

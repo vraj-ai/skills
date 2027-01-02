@@ -172,6 +172,13 @@ async function main(argv) {
       console.error('vskills record: ship-record is not installed and no bundled copy exists — run vskills add ship-record');
       return 1;
     }
+    if (rest[0] === 'verify') {
+      const body = await readFile(script, 'utf8').catch(() => '');
+      if (!body.includes("argv[0] === 'verify'")) {
+        console.error('vskills record verify: installed ship-record predates verify — run vskills update');
+        return 1;
+      }
+    }
     const { spawnSync } = await import('node:child_process');
     const result = spawnSync(process.execPath, [script, ...rest], { stdio: 'inherit' });
     if (result.error) {

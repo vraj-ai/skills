@@ -100,6 +100,18 @@ test('a second init run honours the persisted selection and is a no-op with zero
   }
 });
 
+test('selective init --only ship,land installs the full Decide and delivery dependency closure', async t => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'vskills-only-ship-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  await execFileAsync(process.execPath, [binPath, 'init', '--yes', '--only', 'ship,land'], { env });
+  const entries = await readdir(path.join(home, '.agents', 'skills'), { withFileTypes: true });
+  const installed = new Set(entries.filter(e => !e.name.startsWith('.')).map(e => e.name));
+  for (const name of ['ship', 'land', 'ship-record', 'snapshot', 'design-principles', 'project-goals', 'empirical-research']) {
+    assert.ok(installed.has(name), `expected ${name} in selective closure, got ${[...installed].join(', ')}`);
+  }
+});
+
 test('vframe installs and updates independently beside an existing reframe skill', async t => {
   const home = await mkdtemp(path.join(os.tmpdir(), 'vskills-vframe-'));
   t.after(() => rm(home, { recursive: true, force: true }));
