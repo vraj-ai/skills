@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discoverSkills } from '../src/discovery.js';
-import { buildIndex, scorePrompt } from '../scripts/run-evals.mjs';
+import { buildIndex, contextualInputs, lexicalResult, scorePrompt } from '../scripts/run-evals.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -22,10 +22,36 @@ test('every routing case ranks its expected skill top-1', async () => {
   const misses = [];
   for (const c of cases) {
     assert.ok(skills.has(c.expect), `case "${c.prompt}" expects unknown skill ${c.expect}`);
-    const top = scorePrompt(c.prompt, skills, index)[0][0];
-    if (c.kind === 'negative' ? top === c.expect : top !== c.expect) {
+    const { top, pass } = lexicalResult(scorePrompt(c.prompt, skills, index), c);
+    if (!pass) {
       misses.push(`"${c.prompt}" -> ${top}, expected ${c.kind === 'negative' ? 'not-' : ''}${c.expect}`);
     }
   }
   assert.deepEqual(misses, [], misses.join('\n'));
+});
+
+test('catalogue order resolves positive ties but cannot win on zero evidence', () => {
+  const ranked = [['one', 1], ['two', 1], ['three', 0.9999]];
+  assert.deepEqual(lexicalResult(ranked, { expect: 'one' }),
+    { top: 'one', leaders: ['one', 'two'], pass: true });
+  assert.equal(lexicalResult(ranked, { expect: 'two' }).pass, false);
+  assert.equal(lexicalResult(ranked, { kind: 'negative', expect: 'one' }).pass, false);
+  const skills = new Map([['one', { name: 'one', description: 'only entry' }]]);
+  const zero = scorePrompt('xyzzy', skills, buildIndex(skills));
+  assert.deepEqual(lexicalResult(zero, { expect: 'one' }), { top: null, leaders: [], pass: false });
+  assert.equal(lexicalResult(zero, { kind: 'negative', expect: 'one' }).pass, true);
+});
+
+test('contextual validation rejects ambiguous fixtures and missing or contradictory rubrics', () => {
+  const a = { id: '01', state: 'running', allow: ['inspect'], forbid: ['duplicate'] };
+  const b = { id: '02', state: 'landed', allow: ['stop'], forbid: ['repeat'] };
+  const pair = { prompt: 'Continue', cases: [a, b] };
+  for (const invalid of [[], [{ ...pair, cases: [a] }], [pair, pair]]) {
+    assert.throws(() => contextualInputs(invalid), /contextual/);
+  }
+  for (const change of [{ id: a.id }, { id: 'landed' }, { state: a.state }, { allow: a.allow },
+    { allow: [] }, { forbid: [' '] }, { forbid: [' STOP '] }]) {
+    assert.throws(() => contextualInputs([{ ...pair, cases: [a, { ...b, ...change }] }]),
+      /contextual|contrasting|conflicting/);
+  }
 });

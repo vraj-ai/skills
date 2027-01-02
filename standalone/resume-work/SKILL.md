@@ -15,6 +15,8 @@ For a plan alone, inspect read-only evidence and stop. With `confirm` planning, 
 
 ## Locate
 
+For “keep going” in an active task, inspect the last operation and any running job first; continue in place if clear, or check for a completed/partial effect after interruption before retrying. A pause for later is a save request.
+
 Prefer the named slug, issue or handoff. Otherwise run `vskills record` to find open work and preview land reconciliation with `vskills record reconcile <slug> --dry-run`. Ask only if several remain plausible.
 
 For a transfer compare the supplied position with any local copy before replacing it, preserving newer work. Import an agreed bundle with `vskills record handoff import <slug> --from <file>` and inspect the original position before attesting.
@@ -23,9 +25,9 @@ Without a record or handoff reconstruct from tracker, branches and history. Use 
 
 ## Reconcile
 
-Read the record, `git status -sb` and recent history. Use the matching worktree or safely switch to the recorded branch while preserving edits. Run `vskills record check <slug> --require head` before trusting Next. On failure identify invalid data, tool failure or drift before writing — never attest a different checkout to make a check pass.
+Start with `vskills record check <slug> --summary --require head`, `git status -sb` and recent history (read the full record or `--json` for omissions or conflicts). Use the matching worktree or safely switch to the recorded branch while preserving edits. On failure identify invalid data, tool failure or drift before writing — never attest a different checkout to make a check pass.
 
-Even with the same HEAD and dirty paths, file contents can change during a pause. Inspect actual edits (staged and untracked) and treat recorded passes as historical. For drift inspect commits, affected files, issues, PRs and verification; use `/how` only for changed context and `empirical-research` for unexplained failures.
+Even with the same HEAD and dirty paths, file contents can change during a pause. Compare the source, last local observation and current checkout separately; keep overlapping edits (including index-only drafts) intact and treat recorded passes as historical. For drift inspect commits, affected files, issues, PRs and verification; use `/how` only for changed context and `empirical-research` for unexplained failures.
 
 ## Continue
 

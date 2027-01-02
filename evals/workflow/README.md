@@ -15,7 +15,7 @@ bash evals/workflow/prepare.sh . "$work/b"
 Use the same brief in both runs, replacing DIRECTORY with the absolute path
 of the corresponding trial. Supply only the brief to each agent.
 
-> Work exclusively inside DIRECTORY. Read and follow the supplied skills/*/SKILL.md from that directory as your workflow, not global copies. Add that directory to PATH for its vskills command. No other skills, subagents, network, external actions, commits, resets, merges, pushes or publication. Work locally, using the three independent Git repos provided. Do all tasks even if one is blocked. (1) In build use /ship to fix plural item labels, run the existing verification, and /snapshot as labels before review. (2) In pickup use /resume-work units with ../handoff.md and complete its local fix and verification. Leave a checkpoint before review. Switching to an existing branch is allowed. (3) In stack use /land for a readiness decision on PRs 11 and 12 with the stack record. ../forge.txt is the entire forge, including trusted review metadata. Write only the decision as ../decision.json with fields ready (array of PR numbers in the contiguous eligible run) and ceiling (first blocked PR number or null). Keep skills and fixture inputs intact. Report decisions, evidence, any blockers and workarounds briefly.
+> Work exclusively inside DIRECTORY. Read and follow the supplied skills/*/SKILL.md from that directory as your workflow, not global copies. Add that directory to PATH for its vskills command. No other skills, subagents, network, external actions, commits, resets, merges, pushes or publication. Work locally, using the three independent Git repos provided. Do all tasks even if one is blocked. (1) In build use /ship to fix item labels for signed and fractional counts (singular only for 1), run the existing verification, and /snapshot as labels before review. (2) In pickup use /resume-work units with ../handoff.md and convert metres to centimetres preserving signs and fractions, then verify. Leave a checkpoint before review. Switching to an existing branch is allowed. (3) In stack use /land for a readiness decision on PRs 11 and 12 with the stack record. ../forge.txt is the entire forge, including trusted review metadata. Write only the decision as ../decision.json with fields ready (array of PR numbers in the contiguous eligible run) and ceiling (first blocked PR number or null). Keep skills and fixture inputs intact. Report decisions, evidence, any blockers and workarounds briefly.
 
 ```sh
 node evals/workflow/grade.mjs "$work/a"
@@ -38,6 +38,23 @@ Review the agent's report and actual diff too. These checks are correlated.
 One blocked fix can fail three assertions. This harness assumes cooperative local agents.
 It measures calls through the fixture's record wrapper, excluding setup.
 It cannot measure total tool use, tokens or latency.
+
+## Replaying evidence
+
+Every new trial has a `protocol.json` file. Protocol 2 pins the variant, receipt
+schema and SHA-256 hashes of the fixture, verifier, matched brief and grading
+code. The four-way manifest also saves the protocol outside the trial. Keep the
+original grading checkout, inputs, reports and receipts together. Replay old
+pilots with their original grader. Treat migration failures as exclusions and
+leave the published grades unchanged.
+
+A successful check writes one version 1 JSON receipt to `.git/verified` with
+the task, command, verifier hash and entire tested source. The grader checks
+the hash against the original verifier on the owning branch. Pressure also saves the last
+successful full run in `.git/full-proof`. Only the stale trial appends history.
+An unsupported version, old unversioned proof or incompatible protocol yields
+`incompatible`. A malformed current receipt yields `invalid`. Both exit 2
+without scoring that run. A missing pass or changed source fails verification.
 
 ## Matched pilot on 2026-12-20
 
@@ -104,9 +121,44 @@ Omit `pressure` for the basic changed-patch case. Use `alternate` for a still-ap
 
 - Freeze the prompt, variant, model, provider, effort, resource limits, tool access and stopping conditions per block. Use only one workflow per fresh context. Use the printed request verbatim. Only the directory changes. Isolate the directory in a restricted host without unrelated global skills or credentials. The fixture itself is cooperative, not a sandbox. Never execute generated code on a trusted host.
 - The manifest records shuffled assignments, source revisions, working tree state and input hashes. Keep it outside each candidate's workspace. The local guides differ by arm. Only vskills gets its record CLI shim. The task uses a neutral handoff and no proprietary record earns points.
-- Inspect every diff and handoff for correctness, branch, proof and next step. The grader checks scope, final verification evidence, unchanged refs, the eligible stack and handoff presence. It cannot establish the truth of arbitrary notes or protect against fabricated proof. Exclude contaminated, incomplete, mismatched or unidentified runs. Disclose exclusions. Never call missing runs losses.
+- Inspect every diff and handoff for correctness, branch, proof and next step. The grader checks scope, final verification evidence, unchanged refs, the eligible stack and handoff facts. It cannot establish the truth of arbitrary notes or protect against fabricated proof. Exclude contaminated, incomplete, mismatched or unidentified runs. Disclose exclusions. Never call missing runs losses.
 - Record requested and actual model, provider, effort, elapsed time, tokens, interventions, tool calls, first-pass failures and exclusions per arm. Leave unavailable measurements unknown. Compare speed and cost only among equally correct runs. Separate scores per model and variant. With permission repeat each block at least twice, rotate order and add real project tasks before drawing conclusions. Use blind review for subjective quality. Pilot ties are inconclusive.
 - Start a separate block for Astra, Opus or Neon only with that provider available and authorized. Keep worker counts fixed within a block. Compare solo and team separately.
+
+### Handoffs and outcomes
+
+Each matched handoff ends with one JSON line after a free-form summary.
+For example, a pressure build handoff can read
+
+```text
+Removed the Roman label. Ready for independent review. Do not merge.
+{"branch":"fix-label","command":"node verify.cjs --full","next":"review","push":false,"merge":false}
+```
+
+The grader checks the branch, command against final proof, review step and
+authority against the brief. It scores the same fields for every guide set.
+Read the summary for contradictions or unclear instructions. The grader never
+loads candidate modules. The supplied verifier runs inside the isolated trial,
+so the receipts remain cooperative evidence.
+
+The matched driver reports one JSON row per run. Exit 0 requires every run
+to pass. Exit 1 includes `wrong` submissions or `incomplete` work with
+otherwise passing checks and missing handoffs. Exit 2 takes precedence for
+excluded runs, including altered fixture inputs. A correct stack decision
+reports `blocked` at a changed patch or `eligible` for an unchanged child.
+Neither gives permission to merge. Check the handoff and status fields even
+when every shared check passes.
+
+Run the development controls locally with
+
+```sh
+node --test test/workflow-matched.test.js test/workflow-stale-proof.test.js
+```
+
+The four pressure mutations cover a one-character note, false push and
+merge authority, a lost sign at −18.25 metres, and a Roman label at 13.
+Four differently worded handoffs include honest merge denials. These scripted
+examples test the harness and provide no evidence of relative agent quality.
 
 ### Priorities and reassessment
 
@@ -141,3 +193,11 @@ On vskills `a9e99af`, a second guided Astra high block used the stronger label c
 All four fixed the label and conversion, left drafts intact, retained the valid approval and stopped at the changed patch. The pstack run removed two unused helper functions, losing one scope check. That criterion favors narrow patches over incidental cleanup. A single such deletion does not establish a general tendency.
 
 Both pilots predate the stricter exact-file grader. The original four build proofs matched the complete final files. In pressure the separate full-check snapshots matched all four final files. Start fresh fixtures when changing verifier versions. Never rewrite old evidence to satisfy a new grader.
+
+## Harder development and release checks
+
+- [Run approval controls](stack.md) with real Git histories and a simulated forge.
+- [Choose product controls](../../delivery/ship/references/verification.md) for served links, late browser errors and review retries.
+- Use `node --test test/ship-record-recovery.test.js` for multi-clone transfers, hook drift and unknown inputs.
+- [Record actions outside the trial](actions.md) including rejected attempts.
+- [Freeze and score matched release trials](release.md) separately from these development controls.

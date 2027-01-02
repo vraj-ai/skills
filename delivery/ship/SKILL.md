@@ -48,7 +48,7 @@ Match delegation briefs to each model's guidance tier from `vskills profile plan
 
 A swarm requires explicit user authorization and independent lanes. The lead integrates, verifies the combined result, and alone opens or stacks PRs.
 
-Run fast focused checks first, then the repo's verification and `verify-<app>` after the last edit. Wrap critical verification commands with `vskills record verify -- <cmd>` when running inside a git checkout so mid-run mutations and zero-test runs fail closed. When tests, exclusions, CI commands or thresholds change, run [check-quality.mjs](scripts/check-quality.mjs) against the merge base and inspect its signals and untracked files. Before declaring `verify-<app>` missing, check `git fetch` and `vskills doctor --project` where authorized; offer `/create-verification-skill` if a user-facing repo truly lacks one.
+Select [checks for each claim](references/verification.md) from the project's `verify-<app>` feature map. Run fast focused checks first, then the repo's verification and `verify-<app>` on the actual surface after the last edit. Wrap critical verification commands with `vskills record verify -- <cmd>` when running inside a git checkout so mid-run mutations and zero-test runs fail closed. When tests, exclusions, CI commands or thresholds change, run [check-quality.mjs](scripts/check-quality.mjs) against the merge base and inspect its signals and untracked files. Before declaring `verify-<app>` missing, check `git fetch` and `vskills doctor --project` where authorized; offer `/create-verification-skill` if a user-facing repo truly lacks one. Inconclusive evidence cannot pass.
 
 ## Review and deliver
 

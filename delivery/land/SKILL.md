@@ -15,9 +15,9 @@ Sole writer for merging open PRs bottom-up. When the user asks to land a PR or s
 
 Reuse ship's task choice, including solo Small or Medium. For a new request run `vskills profile plan` with kind `land` per ship-record's `references/profiles.md`. Classify repairs as delivery. Only the lead opens or stacks PRs and merges the stack bottom-up. Integrate or supersede any worker PR before landing.
 
-Read live dependencies, base and head SHAs, conflicts, threads, required checks and original approvals from the forge and compare them with Git. Repeat on resume.
+Read live dependencies, target branches, base and head SHAs, conflicts, threads, required checks and original approvals from the forge and compare them with Git. Repeat on resume and before retrying. Stop at an unexpected retarget even if the SHA matches.
 
-Check record eligibility in ship-record's `references/record.md`. For readiness only on a single PR from an eligible solo Small fix or straightforward solo Medium task without a record, create none. Otherwise reuse or create the record in Phase `land`, and require a successful checkpoint before merge, watch, stack or repair. Merge only on a stored `verdict check`.
+Check record eligibility in ship-record's `references/record.md`. For readiness only on a single PR from an eligible solo Small fix or straightforward solo Medium task without a record, create none. Keep readiness-only checks read-only, including stacks. Otherwise reuse or create the record in Phase `land`, and require a successful checkpoint before merge, watch, stack or repair. Merge only on a stored `verdict check`.
 
 Evaluate one layer at a time from the lowest unmerged PR. Only the contiguous verified run is eligible; stop at the first gap (the ceiling) and leave higher layers untouched.
 
@@ -25,20 +25,20 @@ Evaluate one layer at a time from the lowest unmerged PR. Only the contiguous ve
 
 Only approval from a context that did not write the change counts. Confirm reviewer and reviewed revisions from the original review and compare against **both live forge SHAs**. Never infer approval from a green build or record alone.
 
-For recordless readiness only:
+For readiness only, if the stored verdict represents the current independent approval, run `verdict check`. Otherwise run `verdict compare` on the current original approval without writing to the record:
 
 ```sh
 vskills record verdict compare --pr <n> --by <agent|bot|human>:<id> --at <reviewed-head> --reviewed-base <reviewed-base> --base <live-base> --head <live-head>
 ```
 
-With a record, add the genuine approval once and check before claiming readiness or merging:
+For authorized landing, add the genuine approval once and check before claiming readiness or merging:
 
 ```sh
 vskills record verdict add <slug> --pr <n> --by <agent|bot|human>:<id> --at <reviewed-head> --base <reviewed-base>
 vskills record verdict check <slug> --pr <n> --base <live-base> --head <live-head>
 ```
 
-Only exit 0 with `verdict=current` passes. Missing, legacy, changed or uncomputable verdicts require fresh independent review. Never substitute the local checkout for the forge head or relabel an old review.
+Only exit 0 with `verdict=current` passes. For missing objects, name the unavailable revisions and require a recheck after authorized recovery. Missing, legacy, changed or uncomputable verdicts require fresh independent review. Never substitute the local checkout for the forge head or relabel an old review.
 
 ## Clear and land
 
@@ -47,4 +47,4 @@ Only exit 0 with `verdict=current` passes. Missing, legacy, changed or uncomputa
 - For stacks, follow [stack replay](references/stack.md) before the first merge or rewrite and after each parent lands.
 - Merge one PR at a time with current authority, targeting the verified head, and confirm the forge reports merged into trunk.
 
-For recorded work, update Work and Next and run `vskills record checkpoint <slug>` (exit 0) after each merge or stop. Mark `done` only after every recorded PR has merged, or reconcile outside merges with `vskills record reconcile <slug>`. Report evidence per PR, the ceiling and what clears it.
+For recorded work beyond readiness only, update Work and Next and run `vskills record checkpoint <slug>` (exit 0) after each merge or stop. Mark `done` only after every recorded PR has merged, or reconcile outside merges with `vskills record reconcile <slug>`. Report evidence per PR, the ceiling and what clears it. Re-enter from live state when new evidence arrives.

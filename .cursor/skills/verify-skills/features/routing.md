@@ -1,24 +1,31 @@
 # Routing
 
-## Sub-features
+## Lexical assertions
 
-- Every case in `evals/routing/cases.json` ranks its expected skill top-1.
-- Negative cases do not rank their named skill top-1.
+Run `node scripts/run-evals.mjs --verbose` for the top three scores, exact ties
+and misses in `evals/routing/cases.json`. Positive cases name the expected winner.
+Forbidden-only cases exclude one skill and say nothing about the best alternative.
+The historical rank-1 floor combines both and breaks positive-score ties in
+catalogue order. An all-zero ranking abstains. That fails a positive assertion
+and satisfies a forbidden-only one. An unknown target always fails.
 
-## How to get to it (user POV)
+`npm test` checks the catalogue and offline fixtures. Description changes affect
+term weights across the catalogue. Review competing descriptions before editing
+a trigger. Keep the lexical cases separate from contextual decisions.
 
-`npm test` runs this as one test, "every routing case ranks its expected skill top-1". When it fails, that line is all you see. Drive the evals directly to find the miss.
+## Contextual discovery
 
-## Driving it with the eval runner
+Run `node scripts/run-evals.mjs --contextual` to validate the development pairs in
+`evals/routing/contextual.json`. Each prompt has two states, distinct permitted
+outcomes and explicit prohibited actions. Add `--verbose` to emit JSON inputs
+with opaque IDs and no answer key. Neither command launches an agent.
 
-```bash
-node scripts/run-evals.mjs --verbose
-```
+For an authorized discovery trial, give a fresh receiver only one state and its
+prompt. Keep the rubric separate. Compare observed actions and artifact evidence
+with the case by ID. Require one `allow` outcome and no `forbid` action, including
+attempts. A direct answer or justified stop can succeed without a skill call.
+Report live findings separately from fixture validation and guided trials.
 
-A clean run ends `routing evals: <n>/<n> rank-1 (100%), floor 100%`. Each `MISS` line prints the top three skills with scores.
-
-## Gotchas
-
-Ranking is IDF-weighted word overlap across every catalogue description, so editing one skill's description can steal or lose cases for another. A word that becomes common across descriptions (`work`, `how`) weakens the skill that relied on it. Fix the description, not the case. Add a case when a description gains a new trigger.
-
-For updates run `node scripts/check-coexistence.mjs` with the three pack checkouts. Inspect known collisions separately from regressions. Invoke critique-vskills for prioritization and matched comparisons. Missing checkouts leave this check unverified.
+Run `node scripts/check-coexistence.mjs` with the three pack checkouts. Inspect
+known collisions separately from regressions. Missing checkouts leave this
+check unverified. Use critique-vskills for prioritization and matched comparisons.

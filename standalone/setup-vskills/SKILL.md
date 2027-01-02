@@ -36,6 +36,8 @@ Use Node 18+ and one trusted CLI throughout. From a trusted catalogue checkout u
 
 The install root is `~/.agents/skills`. Inspect `.vskills-config.json` and `.vskills-manifest.json`. Run `vskills doctor` (or `vskills doctor --offline` locally) to verify selected skills, dependencies, content and every configured link. For a full install or update run `vskills doctor --full` (add `--offline` locally) and see [pack recovery](references/packs.md). Stop here for status.
 
+“I can’t see my skills” calls for read-only diagnosis: check saved selection and dependency closure, installed bytes, resolved target, provider activation and session visibility in order, and compare a fresh session if available without changing links unless asked.
+
 ## Apply only the requested change
 
 | Situation | Action |

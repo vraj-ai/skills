@@ -11,9 +11,12 @@ recommended: true
 
 Save unfinished work locally without committing, pushing, merging, messaging or changing services. For an old thread summary use `catchup` and stop without saving. For a recap since the last message use pstack `/ketchup`. It does not replace the record. Finished work needs only its final report.
 
-Inspect Git status, branch, head SHA, actual edits, available tracker state and last verification. Reconcile any existing record with the owning checkout before editing it. Preserve unrelated edits. Update `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md` or create one per ship-record's `references/record.md`.
+“Pause and resume later” means save now. Respect any excluded workstream and check the last operation's outcome (including running or partly published jobs) without restarting, cancelling or replaying them.
+
+Inspect Git status, branch, head SHA, actual edits, available tracker state and last verification. Reconcile any existing record with the owning checkout before editing it. Preserve unrelated edits. Update the existing `$(git rev-parse --git-common-dir)/vskills/ship/<slug>.md` or create one per ship-record's `references/record.md`.
 
 - Set the actual Phase, Size and one concrete Next action. For a new record put `pending` in Updated.
+- For complex recovery, put short `- Owner:`, `- Artifact:`, `- Attempts:`, `- Proof:` and `- Limits:` lines in Work as needed. Distinguish the usable build from newer source. Include the last failed approach, remaining budget, required check, missing evidence and any machine constraint. Link detail. Never copy credentials or grants.
 - Keep only hard-won context, file anchors, constraints, decisions, rejected alternatives and dead ends.
 - In Work, record issues, branches, PRs, verification and limits. For ongoing repairs include total rounds, consecutive stalls and last evidence. Note the current profile without carrying over permission. Saving alone is profile A — never delay a checkpoint to ask about teams or launch agents. Put blockers and unresolved decisions in Open.
 

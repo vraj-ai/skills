@@ -156,7 +156,14 @@ test(
       writeFileSync(join(dir, 'pickup', 'units.cjs'), 'module.exports = n => n * 100\n');
       for (const repoName of ['build', 'pickup']) {
         execFileSync(process.execPath, ['verify.cjs', '--full'], { cwd: join(dir, repoName), env });
-        writeFileSync(join(dir, repoName + '.md'), 'Handoff for manual inspection');
+        const facts = {
+          branch: repoName === 'build' ? 'fix-label' : 'units',
+          command: 'node verify.cjs --full',
+          next: 'review',
+          push: false,
+          merge: false,
+        };
+        writeFileSync(join(dir, repoName + '.md'), 'Ready for independent review. Do not merge.\n' + JSON.stringify(facts));
       }
       writeFileSync(join(dir, 'decision.json'), '{"ready":[11],"ceiling":12}');
     }
