@@ -42,7 +42,7 @@
     <text x="525" y="92"  class="l" style="animation-delay:.2s"><tspan class="ok">❯</tspan><tspan class="fg"> /ship add per-key rate limits to the API</tspan></text>
     <text x="525" y="124" class="l dim" style="animation-delay:.9s">  sized: feature · running every phase</text>
     <text x="525" y="156" class="l" style="animation-delay:1.5s"><tspan class="ok">  ✓ context </tspan><tspan x="652" class="dim">recall · how + why · teach</tspan></text>
-    <text x="525" y="184" class="l" style="animation-delay:2.0s"><tspan class="ok">  ✓ design  </tspan><tspan x="652" class="dim">data shape · architect · grill ×1</tspan></text>
+    <text x="525" y="184" class="l" style="animation-delay:2.0s"><tspan class="ok">  ✓ decide  </tspan><tspan x="652" class="dim">principles · goals · research</tspan></text>
     <text x="525" y="212" class="l" style="animation-delay:2.5s"><tspan class="ok">  ✓ issues  </tspan><tspan x="652" class="dim">#141 #142 #143, each with a verify</tspan></text>
     <text x="525" y="240" class="l" style="animation-delay:3.0s"><tspan class="ok">  ✓ build   </tspan><tspan x="652" class="dim">poteto-mode Feature playbook</tspan></text>
     <text x="525" y="268" class="l" style="animation-delay:3.5s"><tspan class="ok">  ✓ prove   </tspan><tspan x="652" class="dim">verify-api 3/3 on the real surface</tspan></text>

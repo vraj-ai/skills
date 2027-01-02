@@ -39,7 +39,8 @@ test('every relative README link points at something that actually ships', async
 
   const broken = targets.filter((t) => {
     const rel = t.replace(/\/$/, '');
-    return !tracked.has(rel) && ![...tracked].some((f) => f.startsWith(`${rel}/`));
+    const inTracked = tracked.has(rel) || [...tracked].some((f) => f.startsWith(`${rel}/`));
+    return !inTracked;
   });
 
   assert.deepEqual(broken, [], 'README links to paths that are not in the published package');
@@ -51,10 +52,12 @@ test('relative SKILL.md references resolve to skills in the published tree', asy
     [...tracked].filter((file) => file.endsWith('/SKILL.md') && !file.startsWith('third-party/')),
   );
 
-  // Include an untracked standalone skill while the change is under review;
-  // once committed it is already covered by the tracked-file set.
-  for (const absolute of await localSkillFiles(path.join(repo, 'standalone'))) {
-    skillMd.add(path.relative(repo, absolute));
+  // Include untracked decide/ or standalone/ skills while the change is under review;
+  // once committed they are already covered by the tracked-file set.
+  for (const dir of ['decide', 'delivery', 'standalone']) {
+    for (const absolute of await localSkillFiles(path.join(repo, dir))) {
+      skillMd.add(path.relative(repo, absolute));
+    }
   }
 
   const broken = [];
@@ -99,13 +102,18 @@ test('no stale handoff artifacts ship in the tarball', async () => {
 
 test('shipped skills never invoke a skill this repo does not ship', async () => {
   const tracked = await trackedFiles();
-  const skillMd = [...tracked].filter((f) => f.endsWith('/SKILL.md') && !f.startsWith('third-party/'));
-  const skills = new Set(skillMd.map((f) => f.split('/').at(-2)));
+  const skillMd = new Set([...tracked].filter((f) => f.endsWith('/SKILL.md')));
+  for (const dir of ['decide', 'delivery', 'standalone']) {
+    for (const absolute of await localSkillFiles(path.join(repo, dir))) {
+      skillMd.add(path.relative(repo, absolute));
+    }
+  }
+  const skills = new Set([...skillMd].map((f) => f.split('/').at(-2)));
 
-  assert.ok(skills.has('ship') && skills.has('push-handoff'), 'skill discovery failed');
+  assert.ok(skills.has('ship') && skills.has('ship-record'), 'skill discovery failed');
   assert.ok(
-    skills.has('audit') && skills.has('implementation-tdd'),
-    'nested skills under pipeline/ are invisible to this gate',
+    skills.has('design-principles') && skills.has('project-goals') && skills.has('empirical-research'),
+    'decide skills must be visible to this gate',
   );
 
   // Known references to things outside this package. Each is deliberate:

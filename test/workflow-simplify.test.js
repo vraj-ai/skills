@@ -35,7 +35,7 @@ test('solo Medium defers only the record until work needs a checkpoint', async (
   const land = await readSkill('land', 'SKILL.md');
   assert.match(land, /readiness only[^.]*single PR[^.]*solo Small[^.]*Medium[^.]*create none/i);
   assert.match(land, /checkpoint before merge, watch, stack or repair/i);
-  assert.match(land, /independent approval/i);
+  assert.match(land, /independent reviewer approves/i);
 });
 
 test('open PRs retain repair history even when the record was deferred', async () => {
@@ -53,14 +53,14 @@ test('open PRs retain repair history even when the record was deferred', async (
   assert.match(continuation, /before retrying/i);
 });
 
-test('delivery and repair specialists share the same bounded repair policy', async () => {
-  const policy = await readSkill('principle-bounded-repair', 'SKILL.md');
+test('delivery skills share the consolidated design-principles bounded repair policy', async () => {
+  const policy = await readSkill('design-principles', 'SKILL.md');
   assert.match(policy, /three consecutive[^.]*without[^.]*evidence/i);
   assert.match(policy, /six total[^.]*even/i);
   assert.match(policy, /two identical failures/i);
-  for (const name of ['ship', 'land', 'debug', 'delivery-constraints', 'subagent-delegation']) {
+  for (const name of ['ship', 'land', 'resume-work']) {
     const skill = await readSkill(name, 'SKILL.md');
-    assert.match(skill, /^dependencies: .*principle-bounded-repair/m, name);
+    assert.match(skill, /^dependencies: .*design-principles/m, name);
     assert.doesNotMatch(skill, /after three failed (?:repair )?rounds|five meaningful attempts/i, name);
   }
 });
@@ -68,9 +68,8 @@ test('delivery and repair specialists share the same bounded repair policy', asy
 test('parallel workers feed one lead that alone opens or stacks PRs', async () => {
   const ship = await readSkill('ship', 'SKILL.md');
   const land = await readSkill('land', 'SKILL.md');
-  for (const text of [ship, land]) {
-    assert.match(text, /only\s+(?:that|the)\s+lead\s+opens?\s+or\s+stacks?\s+PRs/i);
-  }
+  assert.match(ship, /lead[^.]*alone opens or stacks PRs/i);
+  assert.match(land, /only\s+(?:that|the)\s+lead\s+opens?\s+or\s+stacks?\s+PRs/i);
   assert.match(land, /merge[^.]*stack[^.]*bottom-up/i);
 });
 

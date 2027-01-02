@@ -13,7 +13,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // retired-name invocations.
 test('every skill passes structural validation', async () => {
   const { violations, skillCount } = await validateSkills(repo);
-  assert.ok(skillCount >= 25, `expected the kept skill set, found ${skillCount}`);
+  assert.ok(skillCount >= 12, `expected the kept skill set, found ${skillCount}`);
   assert.deepEqual(violations, [], violations.map((v) => `${v.file}: ${v.detail}`).join('\n'));
 });
 

@@ -76,10 +76,13 @@ without approval.
 
 Use the returned counts as ceilings, including a reserved reviewer. Sequence
 remaining assignments within the approved total or keep them with the lead.
-Give workers scope, constraints and checks. Verify their actual changes, run
-the integrated checks and preserve independent review. Record the choice,
-reason and verification in Work when recording delivery. Never carry a one-time grant
-across a handoff.
+Match each brief to the model's guidance tier (`vskills profile guidance` /
+the `guidance` field when configured): keep `lean` briefs focused on
+constraints, invariants and verification bars; give `guided` models ordered
+steps, exact file boundaries, reproduction-first commands and explicit stop
+rules. Verify their actual changes, run the integrated checks and preserve
+independent review. Record the choice, reason and verification in Work when
+recording delivery. Never carry a one-time grant across a handoff.
 
 The matched pilot had one run per setup. Solo and two-worker teams all passed
 the same six checks and eleven extra inputs. Start small for similar fixes.

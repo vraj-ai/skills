@@ -2,7 +2,13 @@ import { readConfig, writeConfig } from '../config.js';
 
 // Planning only. The host supplies current capabilities and enforces permissions.
 const roles = ['worker', 'reviewer', 'advisor'];
+const tiers = ['lean', 'guided'];
 const modelId = value => typeof value === 'string' && /^[\w][\w./:@+-]{0,159}$/.test(value);
+
+// Smaller, fast, or local models benefit from explicit ordered steps and checklists;
+// frontier models perform better with short judgment files and mechanical checks.
+const GUIDED_MODEL_HINT = /(?:^|[^a-z])(?:deepseek|flash|mini|nano|lite|haiku|small|sol|local|qwen|llama|mistral|gemma)(?:$|[^a-z])/i;
+const LEAN_MODEL_HINT = /(?:^|[^a-z])(?:opus|astra|neon|sonnet|gpt-6\.3|gpt-5|grok-4|o3|o4)(?:$|[^a-z])/i;
 
 function fields(value, allowed) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('expected a JSON object');
@@ -19,6 +25,55 @@ function checkHost(host) {
       !Array.isArray(highEffort) || !highEffort.every(id => models.includes(id))) {
     throw Error('list available model IDs and their highEffort subset');
   }
+}
+
+export function checkGuidance(guidance) {
+  fields(guidance, ['defaultTier', 'models']);
+  if (guidance.defaultTier !== undefined && !tiers.includes(guidance.defaultTier)) {
+    throw Error(`choose defaultTier from ${tiers.join(', ')}`);
+  }
+  if (guidance.models !== undefined) {
+    if (!guidance.models || typeof guidance.models !== 'object' || Array.isArray(guidance.models)) {
+      throw Error('models must be an object keyed by model ID');
+    }
+    for (const [id, entry] of Object.entries(guidance.models)) {
+      if (!modelId(id)) throw Error(`invalid guidance model ID: ${id}`);
+      fields(entry, ['tier', 'notes']);
+      if (!tiers.includes(entry.tier)) throw Error(`choose tier for ${id} from ${tiers.join(', ')}`);
+      if (entry.notes !== undefined) {
+        if (!Array.isArray(entry.notes) || entry.notes.length > 10 ||
+            entry.notes.some(n => typeof n !== 'string' || !n.trim() || n.length > 160 || /[\r\n]/.test(n))) {
+          throw Error(`notes for ${id} must be up to 10 single-line strings (1–160 chars)`);
+        }
+      }
+    }
+  }
+}
+
+export function resolveGuidance(model, guidance = null) {
+  if (!modelId(model)) throw Error('invalid model ID');
+  if (guidance) checkGuidance(guidance);
+  const override = guidance?.models?.[model];
+  if (override) {
+    return {
+      model,
+      tier: override.tier,
+      source: 'override',
+      notes: override.notes ? [...override.notes] : [],
+    };
+  }
+  if (GUIDED_MODEL_HINT.test(model)) {
+    return { model, tier: 'guided', source: 'heuristic', notes: [] };
+  }
+  if (LEAN_MODEL_HINT.test(model)) {
+    return { model, tier: 'lean', source: 'heuristic', notes: [] };
+  }
+  return {
+    model,
+    tier: guidance?.defaultTier ?? 'lean',
+    source: 'default',
+    notes: [],
+  };
 }
 
 function checkPreferences(prefs, host) {
@@ -81,7 +136,7 @@ function classify(task) {
   return ['B', 'One owner can verify the work and leave a checkpoint.'];
 }
 
-function resolveTeam(profile, counts, task, prefs, host) {
+function resolveTeam(profile, counts, task, prefs, host, guidance) {
   if (prefs.allow && !prefs.allow.includes(profile)) {
     return { unavailable: `Profile ${profile} is outside the saved choices.` };
   }
@@ -107,14 +162,21 @@ function resolveTeam(profile, counts, task, prefs, host) {
     const useHigh = hard && supportsHigh && (prefs.highEffort ?? prefs.mode === 'ask');
     const effort = useHigh ? 'high' : 'default';
     const binding = model ? { model } : { chooseFrom: useHigh ? highModels : host.models };
-    agents.push({ role, count, effort, ...binding });
+    const entry = { role, count, effort, ...binding };
+    if (guidance && model) {
+      const resolved = resolveGuidance(model, guidance);
+      entry.guidance = resolved.tier;
+      if (resolved.notes.length) entry.guidanceNotes = resolved.notes;
+    }
+    agents.push(entry);
   }
   return { profile, agents };
 }
 
-export function planProfile(task, prefs = { mode: 'ask' }, host = {}) {
+export function planProfile(task, prefs = { mode: 'ask' }, host = {}, guidance = null) {
   checkPreferences(prefs);
   checkHost(host);
+  if (guidance) checkGuidance(guidance);
   const [recommended, reason, counts] = classify(task);
   const solo = task.kind === 'answer' || task.kind === 'snapshot' ? 'A' : 'B';
   const options = [{ profile: solo, agents: [] }];
@@ -122,7 +184,7 @@ export function planProfile(task, prefs = { mode: 'ask' }, host = {}) {
   if (prefs.mode === 'solo' || task.kind === 'snapshot') return plan;
 
   if (counts) {
-    const team = resolveTeam(recommended, counts, task, prefs, host);
+    const team = resolveTeam(recommended, counts, task, prefs, host, guidance);
     if (team.unavailable) {
       plan.unavailable = team.unavailable;
       plan.ask = true;
@@ -132,7 +194,7 @@ export function planProfile(task, prefs = { mode: 'ask' }, host = {}) {
   }
   if (plan.ask && recommended === 'A') options.push({ profile: 'B', agents: [] });
   if (plan.ask && solo === 'B' && recommended !== 'C') {
-    const review = resolveTeam('C', { reviewer: 1 }, task, prefs, host);
+    const review = resolveTeam('C', { reviewer: 1 }, task, prefs, host, guidance);
     if (!review.unavailable) options.push(review);
   }
   return plan;
@@ -155,6 +217,27 @@ export async function runProfile(installRoot, args) {
   const [action = 'show', raw, capabilities = '{}'] = args;
   const config = await readConfig(installRoot);
   const { profile = { mode: 'ask' } } = config;
+  if (action === 'guidance') {
+    const saved = config.guidance ?? { defaultTier: 'lean', models: {} };
+    if (args.length === 1) {
+      checkGuidance(saved);
+      return saved;
+    }
+    if (raw === 'set' && args.length === 3) {
+      const next = JSON.parse(args[2]);
+      checkGuidance(next);
+      const normalized = {
+        defaultTier: next.defaultTier ?? 'lean',
+        models: next.models ?? {},
+      };
+      await writeConfig(installRoot, { guidance: normalized });
+      return normalized;
+    }
+    if (raw === 'resolve' && args.length === 3) {
+      return resolveGuidance(args[2], config.guidance ?? null);
+    }
+    throw Error('usage: vskills profile guidance [set JSON | resolve MODEL]');
+  }
   if (action === 'workflow' && args.length <= 3) {
     // Preserve an existing team when only changing delivery preferences.
     // A temporary lack of slots must not erase a previously approved binding.
@@ -178,11 +261,11 @@ export async function runProfile(installRoot, args) {
     return profile;
   }
   if (!['set', 'plan'].includes(action) || !raw || args.length > 3) {
-    throw Error('usage: vskills profile [show | workflow [SETTINGS [HOST]] | set PREFS [HOST] | plan TASK [HOST]]');
+    throw Error('usage: vskills profile [show | workflow [SETTINGS [HOST]] | guidance [set JSON | resolve MODEL] | set PREFS [HOST] | plan TASK [HOST]]');
   }
   const host = JSON.parse(capabilities);
   const value = JSON.parse(raw);
-  if (action === 'plan') return planProfile(value, profile, host);
+  if (action === 'plan') return planProfile(value, profile, host, config.guidance ?? null);
   checkHost(host);
   checkPreferences(value, host);
   await writeConfig(installRoot, { profile: value });

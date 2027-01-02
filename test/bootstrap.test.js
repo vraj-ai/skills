@@ -66,7 +66,7 @@ test('init on a fresh HOME with no install root yet succeeds and installs the re
     // count-only check passed even when zero skills were installed.
     const entries = await readdir(path.join(fakeHome, '.agents', 'skills'), { withFileTypes: true });
     const installed = new Set(entries.filter((e) => !e.name.startsWith('.')).map((e) => e.name));
-    for (const name of ['ship', 'grill', 'issues', 'snapshot', 'vframe']) {
+    for (const name of ['design-principles', 'project-goals', 'empirical-research', 'ship', 'snapshot', 'vframe']) {
       assert.ok(installed.has(name), `expected recommended skill "${name}" to be installed, got: ${[...installed].sort().join(', ')}`);
     }
   } finally {

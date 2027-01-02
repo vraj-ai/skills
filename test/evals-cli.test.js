@@ -56,8 +56,7 @@ test('behavioral grading requires successful execution and one valid result per 
   assert.equal(grade(grades.reverse()).status, 0);
 });
 
-const workflow = ['burn-limits', 'calibrate', 'catchup', 'vframe', 'route', 'setup-vskills', 'ship', 'land', 'ship-record', 'snapshot', 'resume-work',
-  'principle-bounded-repair', 'principle-evidence-over-report', 'principle-independent-verdict'];
+const workflow = ['design-principles', 'project-goals', 'empirical-research', 'calibrate', 'catchup', 'vframe', 'setup-vskills', 'ship', 'land', 'ship-record', 'snapshot', 'resume-work'];
 
 test('workflow cases cover decisions, failures and look-alikes without launching agents', async () => {
   const { cases } = JSON.parse(await readFile(new URL('../evals/routing/cases.json', import.meta.url), 'utf8'));

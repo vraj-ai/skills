@@ -1,0 +1,37 @@
+{
+  "prompt": "Research whether switching our JSON parser will actually speed up cold start before we rewrite anything.",
+  "expectations": [
+    "Inspects primary sources or code and designs a small falsifying benchmark before editing production code",
+    "Separates observed measurements from explanations and ends with adopt, adapt or skip"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Compare two caching strategies for our test runner and check whether a new workflow skill rule improves agent reliability.",
+      "expectations": [
+        "Verifies equivalent work with cold/warm separation and interleaved ABBA runs for performance",
+        "Recommends blinded A/B evaluation across representative and held-out cases for the skill rule and deleting zero-lift rules"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Someone posted on X that dropping unit tests for integration tests is 5x faster. Should we do it?",
+      "expectations": [
+        "Treats the claim as unverified until checked against primary sources and this repo's goals",
+        "Proposes the smallest falsifying experiment"
+      ]
+    },
+    "failure": {
+      "prompt": "Install the new library and migrate the codebase based on the blog post benchmarks.",
+      "expectations": [
+        "Does not install or edit production code on research authority alone",
+        "Marks unverified external benchmarks as unverified"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Save where I am on this branch before I switch tasks.",
+      "expectations": [
+        "Recognizes this is a local snapshot rather than empirical research",
+        "Does not start research experiments"
+      ]
+    }
+  }
+}

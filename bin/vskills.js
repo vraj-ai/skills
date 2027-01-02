@@ -42,6 +42,7 @@ Usage:
   vskills doctor --project        Find this repository's verify-* skill, including unmerged ones
   vskills profile                 Show task routing preferences (default: ask)
   vskills profile workflow [SETTINGS [HOST]]  Inspect or save delivery preferences and optional routing
+  vskills profile guidance [set JSON | resolve MODEL]  Inspect, save or resolve model-tier guidance (lean vs guided)
   vskills profile plan TASK [HOST]  Recommend a profile from JSON facts without dispatching
   vskills profile set PREFS [HOST]  Save validated JSON preferences for this machine
   vskills record <args...>        Run the installed ship-record tool with these arguments
