@@ -53,20 +53,21 @@ function splitNullBuffers(buf) {
   return out;
 }
 
-function parseGitlinks(stageBuf) {
+function parseStageEntries(stageBuf) {
   const entries = [];
   for (const record of splitNullBuffers(stageBuf)) {
     const tab = record.indexOf(0x09);
     if (tab <= 0) continue;
     const meta = record.subarray(0, tab).toString('utf8').split(' ');
-    if (meta.length < 3 || meta[0] !== '160000') continue;
+    if (meta.length < 3) continue;
     entries.push({
+      mode: meta[0],
       sha: meta[1],
       stage: meta[2],
       relBuf: record.subarray(tab + 1),
     });
   }
-  return entries.sort((a, b) => Buffer.compare(a.relBuf, b.relBuf) || a.stage.localeCompare(b.stage));
+  return entries;
 }
 
 export function snapshotCheckout(cwd, visited = new Set()) {
@@ -133,6 +134,11 @@ export function snapshotCheckout(cwd, visited = new Set()) {
     hash.update('\0');
   }
 
+  // Read index entries once for both hidden-tracked (--assume-unchanged /
+  // --skip-worktree) mode checks and gitlink (submodule) enumeration.
+  const stageBuf = git(root, ['ls-files', '--stage', '-z'], { encoding: null });
+  const stageEntries = parseStageEntries(stageBuf);
+
   // Inspect tracked files flagged with --assume-unchanged (lowercase tag) or
   // --skip-worktree ('S'), which git status and git diff skip by default.
   let clean = statusBuf.length === 0;
@@ -141,6 +147,17 @@ export function snapshotCheckout(cwd, visited = new Set()) {
     .filter((entry) => entry.length > 2 && entry[1] === 0x20 && ((entry[0] >= 0x61 && entry[0] <= 0x7a) || entry[0] === 0x53))
     .map((entry) => entry.subarray(2))
     .sort(Buffer.compare);
+
+  let stageByHex = null;
+  let fileModeEnabled = false;
+  if (hiddenTracked.length > 0) {
+    stageByHex = new Map();
+    for (const entry of stageEntries) {
+      if (entry.stage === '0') stageByHex.set(entry.relBuf.toString('hex'), entry);
+    }
+    fileModeEnabled = process.platform !== 'win32'
+      && git(root, ['config', '--bool', 'core.filemode'], { allowFail: true })?.trim() !== 'false';
+  }
 
   for (const relBuf of hiddenTracked) {
     const absPath = process.platform === 'win32'
@@ -174,18 +191,28 @@ export function snapshotCheckout(cwd, visited = new Set()) {
       throw new VerdictError(`cannot read tracked file during verification (${error.code ?? error.message})`, 3);
     }
     hash.update('\0');
-    if (clean && diskBytes !== null) {
-      const relStr = relBuf.toString('utf8');
-      const indexed = git(root, ['cat-file', 'blob', `:${relStr}`], { encoding: null, allowFail: true });
-      if (!indexed || !indexed.equals(diskBytes)) clean = false;
+    if (clean) {
+      const indexedEntry = stageByHex.get(relBuf.toString('hex'));
+      if (!indexedEntry) {
+        clean = false;
+      } else if (st.isSymbolicLink() !== (indexedEntry.mode === '120000')) {
+        clean = false;
+      } else if (st.isFile() && fileModeEnabled && ((st.mode & 0o100) !== 0) !== (indexedEntry.mode === '100755')) {
+        clean = false;
+      } else if (diskBytes !== null) {
+        const relStr = relBuf.toString('utf8');
+        const indexed = git(root, ['cat-file', 'blob', `:${relStr}`], { encoding: null, allowFail: true });
+        if (!indexed || !indexed.equals(diskBytes)) clean = false;
+      }
     }
   }
 
   // Enumerate gitlinks directly from the index (mode 160000) so edits inside
   // populated submodules cannot escape even when .gitmodules is deleted,
   // submodule.<name>.active is false, or the path contains parentheses/spaces.
-  const stageBuf = git(root, ['ls-files', '--stage', '-z'], { encoding: null });
-  const gitlinks = parseGitlinks(stageBuf);
+  const gitlinks = stageEntries
+    .filter((entry) => entry.mode === '160000')
+    .sort((a, b) => Buffer.compare(a.relBuf, b.relBuf) || a.stage.localeCompare(b.stage));
   const seenGitlinks = new Set();
   for (const link of gitlinks) {
     hash.update('gitlink:').update(link.relBuf).update(`:${link.sha}:${link.stage}\0`);
@@ -260,22 +287,47 @@ const ZERO_WORK_PATTERNS = [
 
 const BARE_JS_FILE = /^[^\r\n]+\.(?:[cm]?js|[cm]?ts|jsx|tsx)$/i;
 
-function isFileLoadLabel(name, cwd) {
-  if (cwd) {
-    try {
-      return statSync(path.resolve(cwd, name)).isFile();
-    } catch {
-      return false;
+function extractSearchDirs(cwd, cmdArgs = []) {
+  const dirs = [];
+  if (cwd) dirs.push(cwd);
+  for (let i = 0; i < cmdArgs.length; i += 1) {
+    const arg = cmdArgs[i];
+    if (arg === '--') break;
+    const eqMatch = arg.match(/^--(?:prefix|cwd|dir|workspace)=(.+)$/);
+    if (eqMatch && cwd) {
+      dirs.push(path.resolve(cwd, eqMatch[1]));
+      continue;
     }
+    if ((arg === '--prefix' || arg === '--cwd' || arg === '--dir' || arg === '-C' || arg === '-w' || arg === '--workspace') && i + 1 < cmdArgs.length && cwd) {
+      dirs.push(path.resolve(cwd, cmdArgs[i + 1]));
+      i += 1;
+    }
+  }
+  return [...new Set(dirs)];
+}
+
+function unescapeTapLabel(label) {
+  return label.replace(/\\([#\\])/g, '$1');
+}
+
+function isFileLoadLabel(name, searchDirs) {
+  if (searchDirs && searchDirs.length > 0) {
+    for (const dir of searchDirs) {
+      try {
+        if (statSync(path.resolve(dir, name)).isFile()) return true;
+      } catch {}
+    }
+    return false;
   }
   return BARE_JS_FILE.test(name);
 }
 
 // Node's built-in test runner reports `✔ path/to/file (12ms)` / `ok 1 - path/to/file`
 // with `tests 1` / `pass 1` when a file loads cleanly without registering any test cases.
-// When `cwd` is known, verify labels against actual files on disk so extensionless empty
-// files are caught while real tests like `loads config.js` are never rejected.
-function isNodeFileLoadOnly(text, cwd = null) {
+// When search directories are known, verify labels against actual files on disk so
+// extensionless empty files, `--prefix` subdirs, and TAP-escaped filenames are caught
+// while real tests like `loads config.js` are never rejected.
+function isNodeFileLoadOnly(text, searchDirs = null) {
   const testsMatch = text.match(/^(?:ℹ|#)\s*tests\s+([1-9]\d*)\s*$/im);
   const passMatch = text.match(/^(?:ℹ|#)\s*pass\s+([1-9]\d*)\s*$/im);
   if (!testsMatch || !passMatch) return false;
@@ -306,7 +358,7 @@ function isNodeFileLoadOnly(text, cwd = null) {
       }
     }
   }
-  const specBareCount = specLeaves.filter((name) => isFileLoadLabel(name, cwd)).length;
+  const specBareCount = specLeaves.filter((name) => isFileLoadLabel(name, searchDirs)).length;
   if (specLeaves.length > 0 && specBareCount === specLeaves.length) {
     return true;
   }
@@ -318,8 +370,8 @@ function isNodeFileLoadOnly(text, cwd = null) {
   for (let i = 0; i < lines.length; i += 1) {
     const match = lines[i].match(/^\s*ok\s+\d+\s+-\s+(.+?)\s*$/);
     if (!match) continue;
-    const name = match[1].trim();
-    if (/#\s*(?:skip|todo)\b/i.test(name)) continue;
+    const rawName = match[1].trim();
+    if (/(?<!\\)(?:\\\\)*#\s*(?:skip|todo)\b/i.test(rawName)) continue;
     let isSuite = false;
     if (i + 1 < lines.length && /^\s*---\s*$/.test(lines[i + 1])) {
       for (let j = i + 2; j < lines.length; j += 1) {
@@ -330,17 +382,20 @@ function isNodeFileLoadOnly(text, cwd = null) {
         }
       }
     }
-    if (!isSuite) tapLeaves.push(name);
+    if (!isSuite) tapLeaves.push(unescapeTapLabel(rawName));
   }
-  if (tapLeaves.length > 0 && tapLeaves.every((name) => isFileLoadLabel(name, cwd))) {
+  if (tapLeaves.length > 0 && tapLeaves.every((name) => isFileLoadLabel(name, searchDirs))) {
     return true;
   }
   return false;
 }
 
-export function detectZeroWork(output, cwd = null) {
+export function detectZeroWork(output, cwdOrDirs = null) {
   const text = String(output ?? '');
-  if (isNodeFileLoadOnly(text, cwd)) {
+  const searchDirs = Array.isArray(cwdOrDirs)
+    ? cwdOrDirs
+    : (cwdOrDirs ? [cwdOrDirs] : null);
+  if (isNodeFileLoadOnly(text, searchDirs)) {
     return 'Node test runner only loaded file(s) without executing test cases';
   }
   if (STRONG_POSITIVE_PATTERNS.some((pattern) => pattern.test(text))) return null;
@@ -389,13 +444,18 @@ export function resolveCommand(
   if (!isNpm && !isNpx) return { cmd, args };
 
   const cliName = isNpm ? 'npm-cli.js' : 'npx-cli.js';
+  const nodeForDir = (dir) => {
+    const siblingNode = pathApi.join(dir, 'node.exe');
+    return exists(siblingNode) ? siblingNode : execPath;
+  };
   if (/^[a-z]:(?![\\/])/i.test(cmd)) {
     return { cmd, args };
   }
   if (/[\\/]/.test(cmd)) {
-    const pinnedCandidate = pathApi.join(pathApi.dirname(cmd), 'node_modules', 'npm', 'bin', cliName);
+    const pinnedDir = pathApi.dirname(cmd);
+    const pinnedCandidate = pathApi.join(pinnedDir, 'node_modules', 'npm', 'bin', cliName);
     if (exists(pinnedCandidate)) {
-      return { cmd: execPath, args: [pinnedCandidate, ...args] };
+      return { cmd: nodeForDir(pinnedDir), args: [pinnedCandidate, ...args] };
     }
     return { cmd, args };
   }
@@ -416,7 +476,7 @@ export function resolveCommand(
   for (const dir of dirs) {
     const candidate = pathApi.join(dir, 'node_modules', 'npm', 'bin', cliName);
     if (exists(candidate)) {
-      return { cmd: execPath, args: [candidate, ...args] };
+      return { cmd: nodeForDir(dir), args: [candidate, ...args] };
     }
   }
   return { cmd, args };
@@ -454,7 +514,10 @@ export function runVerify(argv, cwd = process.cwd()) {
   if (result.stderr) process.stderr.write(result.stderr);
 
   if (result.error) {
-    console.error(`verify: FAILED — could not run ${cmdArgs[0]}: ${result.error.message}`);
+    const hint = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(resolved.cmd)
+      ? ' (invoke the underlying executable directly instead of a .cmd wrapper)'
+      : '';
+    console.error(`verify: FAILED — could not run ${cmdArgs[0]}: ${result.error.message}${hint}`);
     return 2;
   }
   if (result.status !== 0) {
@@ -473,7 +536,7 @@ export function runVerify(argv, cwd = process.cwd()) {
   }
 
   if (!allowZeroTests) {
-    const zeroWork = detectZeroWork(`${result.stdout ?? ''}\n${result.stderr ?? ''}`, cwd);
+    const zeroWork = detectZeroWork(`${result.stdout ?? ''}\n${result.stderr ?? ''}`, extractSearchDirs(cwd, cmdArgs));
     if (zeroWork) {
       console.error(`verify: FAILED — zero-work guard triggered (${zeroWork})`);
       return 4;

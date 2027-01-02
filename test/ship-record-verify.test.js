@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCommand } from '../delivery/ship-record/scripts/lib/verify.mjs';
@@ -303,6 +303,19 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
   initRepo(cwd);
   await writeFile(path.join(cwd, 'empty file.mjs'), 'export const value = 42;\n');
   await writeFile(path.join(cwd, 'empty'), 'const value = 42;\n');
+  await writeFile(path.join(cwd, 'test#1.mjs'), 'export const hashName = 1;\n');
+  await mkdir(path.join(cwd, 'app'), { recursive: true });
+  await writeFile(path.join(cwd, 'app', 'empty-sub.mjs'), 'export const sub = 1;\n');
+  await writeFile(
+    path.join(cwd, 'app', 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      scripts: {
+        test: `${JSON.stringify(process.execPath)} --test --test-reporter=spec empty-sub.mjs`,
+        'test:tap': `${JSON.stringify(process.execPath)} --test --test-reporter=tap empty-sub.mjs`,
+      },
+    }),
+  );
   await writeFile(
     path.join(cwd, 'skip.test.mjs'),
     'import { describe, test } from "node:test";\ndescribe("grp", () => { test.skip("s1", () => {}); });\n',
@@ -322,6 +335,10 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
     const emptyExtless = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'empty');
     assert.equal(emptyExtless.status, 4, `expected exit 4 for extensionless empty file (${reporter}): ${emptyExtless.stdout}\n${emptyExtless.stderr}`);
     assert.match(emptyExtless.stderr, /only loaded file/);
+
+    const emptyHash = runVerify(cwd, '--', process.execPath, '--test', `--test-reporter=${reporter}`, 'test#1.mjs');
+    assert.equal(emptyHash.status, 4, `expected exit 4 for #-named empty file (${reporter}): ${emptyHash.stdout}\n${emptyHash.stderr}`);
+    assert.match(emptyHash.stderr, /only loaded file/);
 
     const emptyAndSkip = runVerify(
       cwd,
@@ -356,18 +373,34 @@ test('verify rejects empty Node test files (extensionless, spaces, skipped suite
     );
     assert.equal(emptyAndReal.status, 0, `expected exit 0 when real test runs (${reporter}): ${emptyAndReal.stdout}\n${emptyAndReal.stderr}`);
   }
+
+  for (const scriptName of ['test', 'test:tap']) {
+    const prefixEmpty = runVerify(cwd, '--', 'npm', '--prefix', 'app', 'run', scriptName);
+    assert.equal(prefixEmpty.status, 4, `expected exit 4 for npm --prefix app run ${scriptName}: ${prefixEmpty.stdout}\n${prefixEmpty.stderr}`);
+    assert.match(prefixEmpty.stderr, /only loaded file/);
+  }
 });
 
-test('verify catches mid-run edits to --assume-unchanged and --skip-worktree tracked files', async (t) => {
+test('verify catches mid-run edits and pre-existing mode changes on --assume-unchanged and --skip-worktree files', async (t) => {
   const cwd = await makeTmpDir('vskills-verify-assume-');
   t.after(() => cleanup(cwd));
   initRepo(cwd);
   await writeFile(path.join(cwd, 'a.txt'), 'v1\n');
   await writeFile(path.join(cwd, 'b.txt'), 'v1\n');
+  await writeFile(path.join(cwd, 'c.sh'), 'echo ok\n');
   git(cwd, 'add', '.');
   git(cwd, 'commit', '-qm', 'initial');
   git(cwd, 'update-index', '--assume-unchanged', 'a.txt');
   git(cwd, 'update-index', '--skip-worktree', 'b.txt');
+  git(cwd, 'update-index', '--assume-unchanged', 'c.sh');
+
+  if (process.platform !== 'win32') {
+    await chmod(path.join(cwd, 'c.sh'), 0o755);
+    const modeDirty = runVerify(cwd, '--', process.execPath, '-e', 'console.log("pass 1")');
+    assert.equal(modeDirty.status, 0, modeDirty.stderr);
+    assert.match(modeDirty.stdout, /clean=false/);
+    await chmod(path.join(cwd, 'c.sh'), 0o644);
+  }
 
   const editAssume = runVerify(
     cwd,
@@ -487,15 +520,26 @@ test('resolveCommand maps Windows npm/npx shims safely without hijacking explici
     resolveCommand('C:/pinned/npm.cmd', ['test'], { platform: 'win32', env: {}, execPath, exists }),
     { cmd: 'C:/pinned/npm.cmd', args: ['test'] },
   );
-  // Resolves explicit path only to its own sibling npm-cli.js when present.
+  // Resolves explicit path to its own sibling node.exe + npm-cli.js when present.
+  const pinnedNode = 'C:\\pinned\\node.exe';
   assert.deepEqual(
     resolveCommand('C:/pinned/npm.cmd', ['test'], {
       platform: 'win32',
       env: {},
       execPath,
-      exists: (p) => p === pinnedNpmCli || p === expectedNpmCli,
+      exists: (p) => p === pinnedNpmCli || p === pinnedNode || p === expectedNpmCli,
     }),
-    { cmd: execPath, args: [pinnedNpmCli, 'test'] },
+    { cmd: pinnedNode, args: [pinnedNpmCli, 'test'] },
+  );
+  // Pairs PATH-selected npm with its sibling node.exe when present.
+  assert.deepEqual(
+    resolveCommand('npm', ['test'], {
+      platform: 'win32',
+      env: { PATH: 'C:\\pinned;C:\\Program Files\\nodejs' },
+      execPath,
+      exists: (p) => p === pinnedNpmCli || p === pinnedNode || p === expectedNpmCli,
+    }),
+    { cmd: pinnedNode, args: [pinnedNpmCli, 'test'] },
   );
   // Never rewrites drive-relative Windows paths like C:npm.cmd.
   assert.deepEqual(
