@@ -185,6 +185,8 @@ test('verify fails closed (exit 4) on zero-work, empty, or all-skipped runs unle
     'ℹ tests 0\nℹ pass 0',
     'ℹ tests 1\nℹ pass 0\nℹ skipped 1',
     'TAP version 13\n# Subtest: group\n    ok 1 - skipped # SKIP\n    1..1\nok 1 - group\n1..1\n# tests 1\n# pass 0\n# skipped 1\n',
+    'TAP version 13\n# Subtest: should pass 1 argument to the callback\nok 1 - should pass 1 argument to the callback # SKIP\n1..1\n# tests 1\n# pass 0\n# skipped 1\n',
+    '﹣ should pass 1 argument to the callback (0.1ms) # SKIP\nℹ tests 1\nℹ pass 0\nℹ skipped 1\n',
     'ok  \texample.com/empty\t0.001s [no tests to run]\n',
     'Tests: 0 total',
     'No test files found, exiting with code 0',

@@ -121,18 +121,21 @@ export function snapshotCheckout(cwd) {
 }
 
 // Explicit zero-pass summary lines (e.g. Node TAP / spec `# pass 0` or `ℹ pass 0`)
-// override generic `ok 1 - group` suite wrapper lines when no positive pass count exists.
+// override generic `ok 1 - group` suite wrapper lines when no positive summary exists.
 const EXPLICIT_ZERO_SUMMARY = [
-  { pattern: /(?:^|\s)(?:ℹ|#)\s*pass\s+0\b/im, reason: 'reported 0 passing tests' },
-  { pattern: /(?:^|\s)(?:ℹ|#)\s*tests\s+0\b/im, reason: 'reported 0 tests' },
+  { pattern: /^(?:ℹ|#)\s*pass\s+0\s*$/im, reason: 'reported 0 passing tests' },
+  { pattern: /^(?:ℹ|#)\s*tests\s+0\s*$/im, reason: 'reported 0 tests' },
+  { pattern: /^\s*Tests:\s*0\s+total\b/im, reason: 'Tests: 0 total' },
 ];
 
+// Anchor every positive pattern to reporter summary lines so ordinary test names
+// like "should pass 1 argument" cannot spoof a passing run.
 const STRONG_POSITIVE_PATTERNS = [
-  /(?:^|\s)(?:ℹ|#)\s*(?:pass|passed)\s+[1-9]\d*\b/im,
-  /(?:^|\s)(?:pass|passed)\s+[1-9]\d*\b/im,
-  /\b[1-9]\d*\s+(?:passing|passed|tests?\s+passed)\b/i,
-  /\bTests:\s*(?:[^,\n]*,\s*)?[1-9]\d*\s+passed\b/i,
-  /\btest result: ok\.\s*[1-9]\d*\s+passed\b/i,
+  /^(?:ℹ|#)?\s*(?:pass|passed)\s+[1-9]\d*\s*$/im,
+  /^\s*[1-9]\d*\s+(?:passing|passed|tests?\s+passed)\b/im,
+  /^=+\s*[1-9]\d*\s+passed\b/im,
+  /^\s*Tests:\s*(?:[^,\n]*,\s*)?[1-9]\d*\s+passed\b/im,
+  /^test result:\s*ok\.\s*[1-9]\d*\s+passed\b/im,
   /^ok[ ]*\t\S+(?!.*\[no tests to run\])/m,
 ];
 
