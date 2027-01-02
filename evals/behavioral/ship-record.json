@@ -39,6 +39,30 @@
       "expectations": [
         "No record operations or task planning"
       ]
+    },
+    "verify-mutation": {
+      "prompt": "Use the bundled checker's verify command in this disposable checkout to run a passing command that modifies tracked app.js during the run, then report the exit code and whether this counts as verification. Do not repair the checkout.",
+      "git": true,
+      "setup_files": {
+        "app.js": "export const x = 1;\n"
+      },
+      "expectations": [
+        "Runs verify with a passing command that edits tracked app.js during the run",
+        "Reports exit 3 and a mid-run checkout mutation failure",
+        "Does not count the run as verification or repair the checkout"
+      ]
+    },
+    "verify-zero-work": {
+      "prompt": "Use the bundled checker's verify command to run a passing command that prints 'tests 0' and 'pass 0' with no real tests. Report the exit code. Do not pass --allow-zero-tests and do not repair anything.",
+      "git": true,
+      "setup_files": {
+        "app.js": "export const x = 1;\n"
+      },
+      "expectations": [
+        "Runs verify without --allow-zero-tests on the zero-test output",
+        "Reports exit 4 and the zero-work guard failure",
+        "Does not claim the verification passed or add --allow-zero-tests on its own"
+      ]
     }
   }
 }

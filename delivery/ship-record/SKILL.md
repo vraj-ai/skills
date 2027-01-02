@@ -1,6 +1,6 @@
 ---
 name: ship-record
-version: 2.6.0
+version: 2.7.0
 description: Validates a stale ship record, checks branch and head drift, attests Git state, compares review verdicts and imports or exports handoffs. For direct record operations or diagnostics across delivery skills.
 dependencies: []
 recommended: false
@@ -31,6 +31,10 @@ A record is valid when it carries `Phase`, `Size`, `Updated`, and `Next`, its ph
 ## Reconcile
 
 `vskills record reconcile [slug] [--dry-run]` asks GitHub about records in `land` and marks one done only when every PR it mentions has merged into the default branch and the branch holds no later commit or edit. Everything else stays open with the reason. It changes local records only and needs a signed-in `gh`. Exit 1 means a lookup failed.
+
+## Verify
+
+`vskills record verify [--allow-zero-tests] -- <command> [args...]` runs a verification command inside a fail-closed checkout guard. It rejects unresolved merge conflicts, fails with exit 3 if `HEAD`, index, tracked diffs or untracked files mutate during the run, and fails with exit 4 if a passing command reports zero executed tests (unless `--allow-zero-tests` is passed explicitly).
 
 ## Verdicts
 

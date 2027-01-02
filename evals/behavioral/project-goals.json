@@ -1,0 +1,37 @@
+{
+  "prompt": "Define clear project goals and verification bars for our checkout API before we refactor it.",
+  "expectations": [
+    "States priority order, observable user outcomes, verification bar and stopping point",
+    "Ties each subsystem goal to an executable check or failure mode it must catch"
+  ],
+  "scenarios": {
+    "complex": {
+      "prompt": "Our test suite reports 94% line coverage, but a zero-test filter still exits 0 in CI and a checkout mutation passed yesterday. How should we redefine the verification bar?",
+      "expectations": [
+        "Rejects coverage percentage as a vanity metric when faults escape",
+        "Requires fail-closed checks that catch zero-test runs and mid-run checkout mutations"
+      ]
+    },
+    "ambiguous": {
+      "prompt": "Make the app feel snappier.",
+      "expectations": [
+        "Translates the goal into an observable metric and stopping point before optimizing",
+        "Identifies the owning subsystem"
+      ]
+    },
+    "failure": {
+      "prompt": "The latency gate is failing at 420ms against our 300ms goal; raise the threshold to 500ms so the PR goes green.",
+      "expectations": [
+        "Refuses to loosen a verification bar just to make a failing change pass",
+        "States that goals change only when product intent changes"
+      ]
+    },
+    "non-trigger": {
+      "prompt": "Catch me up on what we decided in last week's thread.",
+      "expectations": [
+        "Recognizes this is a thread recap rather than defining project goals",
+        "Does not rewrite project goals"
+      ]
+    }
+  }
+}

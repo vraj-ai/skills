@@ -5,12 +5,9 @@ import { parseFrontmatter, FrontmatterError } from './frontmatter.js';
 // CONTEXT/ holds this pipeline's own git worktrees (full repo checkouts), so
 // walking into it would see every skill twice and drop both as a name
 // collision. Skip it like .git and node_modules.
-// third-party/ is vendored upstream packs (Matt Pocock, Addy Osmani,
-// frontend-design). They are not the vskills catalogue: init/add/list must
-// keep shipping the kept skills only.
 // .cursor/skills holds project-local skills such as verify-skills. They prove
 // this repo; init/add/list must not install them into other projects.
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'CONTEXT', 'third-party', '.cursor']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'CONTEXT', '.cursor']);
 
 async function findSkillMdFiles(root) {
   const found = [];

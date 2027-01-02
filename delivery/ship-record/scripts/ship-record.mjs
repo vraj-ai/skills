@@ -28,6 +28,7 @@ import path from 'node:path';
 import { VerdictError, formatReviewer, judge, parseReviewer, patchId } from './lib/verdict.mjs';
 import { createLookup, reconcile } from './lib/reconcile.mjs';
 import { findVerdict, upsertVerdict } from './lib/verdicts-table.mjs';
+import { runVerify } from './lib/verify.mjs';
 
 const PHASES = ['context', 'design', 'issues', 'build', 'review', 'land', 'done', 'blocked'];
 const SIZES = ['small', 'medium', 'feature'];
@@ -587,6 +588,9 @@ function listingCommand(rawSlug) {
 }
 
 function main(argv) {
+  if (argv[0] === 'verify') {
+    return runVerify(argv.slice(1));
+  }
   if (argv[0] === 'verdict') {
     return verdictCommand(argv.slice(1));
   }
@@ -622,6 +626,7 @@ function main(argv) {
   }
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log('ship-record [slug] | checkpoint <slug> | check <slug> [--require head]');
+    console.log('verify [--allow-zero-tests] -- <command> [args...]');
     console.log('reconcile [slug] [--dry-run]');
     console.log('verdict add <slug> --pr N --by <kind:id> --at <rev> --base <rev>');
     console.log('verdict check <slug> --pr N --base <live-base> --head <live-head>');
@@ -632,12 +637,13 @@ function main(argv) {
 }
 
 try {
-  process.exit(main(process.argv.slice(2)));
+  process.exitCode = main(process.argv.slice(2));
 } catch (error) {
   if (error instanceof VerdictError) {
     console.error(error.message);
-    process.exit(error.exitCode);
+    process.exitCode = error.exitCode;
+  } else {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
   }
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(2);
 }

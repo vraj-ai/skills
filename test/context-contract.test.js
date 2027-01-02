@@ -16,14 +16,13 @@ async function readSkill(name, ...parts) {
   return fs.readFile(skillPath(repo, name, ...parts), 'utf8');
 }
 
-test('handoff compaction and delivery remain separate contracts', async () => {
-  const [pushHandoff, readme] = await Promise.all([
-    readSkill('push-handoff', 'SKILL.md'),
+test('local snapshot and explicit push/merge delivery remain separate contracts', async () => {
+  const [snapshot, readme] = await Promise.all([
+    readSkill('snapshot', 'SKILL.md'),
     read('README.md'),
   ]);
 
-  assert.match(pushHandoff, /compaction[^.]*\.\s*[^.]*does not commit or push/i);
-  assert.match(pushHandoff, /push only when[^.]*explicitly authorized/i);
-  assert.match(readme, /push-handoff`[^.]*remote SHA[^.]*authorized/i);
+  assert.match(snapshot, /without committing, pushing, merging/i);
+  assert.match(snapshot, /explicit push authority and remote SHA verification/i);
+  assert.match(readme, /snapshot`.*no push authority/i);
 });
-

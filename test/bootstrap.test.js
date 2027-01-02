@@ -66,7 +66,7 @@ test('init on a fresh HOME with no install root yet succeeds and installs the re
     // count-only check passed even when zero skills were installed.
     const entries = await readdir(path.join(fakeHome, '.agents', 'skills'), { withFileTypes: true });
     const installed = new Set(entries.filter((e) => !e.name.startsWith('.')).map((e) => e.name));
-    for (const name of ['ship', 'grill', 'issues', 'snapshot', 'vframe']) {
+    for (const name of ['design-principles', 'project-goals', 'empirical-research', 'ship', 'snapshot', 'vframe']) {
       assert.ok(installed.has(name), `expected recommended skill "${name}" to be installed, got: ${[...installed].sort().join(', ')}`);
     }
   } finally {
@@ -97,6 +97,18 @@ test('a second init run honours the persisted selection and is a no-op with zero
     assert.ok(installed.has('ship'), `named skill "ship" went missing on the second run, got: ${[...installed].sort().join(', ')}`);
   } finally {
     await rm(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('selective init --only ship,land installs the full Decide and delivery dependency closure', async t => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'vskills-only-ship-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  await execFileAsync(process.execPath, [binPath, 'init', '--yes', '--only', 'ship,land'], { env });
+  const entries = await readdir(path.join(home, '.agents', 'skills'), { withFileTypes: true });
+  const installed = new Set(entries.filter(e => !e.name.startsWith('.')).map(e => e.name));
+  for (const name of ['ship', 'land', 'ship-record', 'snapshot', 'design-principles', 'project-goals', 'empirical-research']) {
+    assert.ok(installed.has(name), `expected ${name} in selective closure, got ${[...installed].join(', ')}`);
   }
 });
 

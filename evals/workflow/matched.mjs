@@ -93,16 +93,8 @@ if (action === 'prepare') {
         filter: (p) => !['.git', 'node_modules'].includes(p.split(/[\\/]/).at(-1)),
       });
     } else {
-      for (const folder of [
-        'standalone/grill',
-        'standalone/issues',
-        'standalone/push-handoff',
-        'principles',
-      ]) {
-        const base = join(repo, folder);
-        for (const n of folder === 'principles' ? readdirSync(base) : ['']) {
-          cpSync(join(base, n), join(tree, n || folder.split('/')[1]), { recursive: true });
-        }
+      for (const n of readdirSync(join(repo, 'decide'))) {
+        cpSync(join(repo, 'decide', n), join(tree, n), { recursive: true });
       }
     }
     const guides = packs[name].map((n) => 'skills/' + n + (n.endsWith('.md') ? '' : '/SKILL.md'));

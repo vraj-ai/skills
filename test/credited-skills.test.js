@@ -8,54 +8,29 @@ import { parseFrontmatter } from '../src/frontmatter.js';
 import { skillPath } from './helpers.js';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ponytailCommit = '0a4dd63ad4541f4f655c4108a295916f3c1d8fda';
+const pstackCommit = '3f7f415a493a0d5d42c8a178469f0146e8e7f6a1';
 const openaiCommit = '49f948faa9258a0c61caceaf225e179651397431';
-const ponytailFamily = ['ponytail'];
 
-async function readSkill(name) {
-  const content = await fs.readFile(skillPath(repo, name, 'SKILL.md'), 'utf8');
-  return { content, ...parseFrontmatter(content) };
-}
-
-test('the credited vendor skill is discoverable with a real operational body', async () => {
+test('vframe ships with MIT license and discoverable operational body', async () => {
   const { skills, warnings } = await discoverSkills(path.join(repo, 'standalone'));
   assert.deepEqual(warnings, []);
+  assert.ok(skills.has('vframe'));
 
-  for (const name of ponytailFamily) {
-    assert.ok(skills.has(name), 'missing discovered skill: ' + name);
-    const { data, body } = await readSkill(name);
-    assert.equal(data.name, name);
-    assert.ok(typeof data.description === 'string' && data.description.trim(), name + ' needs a trigger description');
-    assert.ok(body.trim().length > 80, name + ' needs an operational body');
-  }
-});
+  const content = await fs.readFile(skillPath(repo, 'vframe', 'SKILL.md'), 'utf8');
+  const { data, body } = parseFrontmatter(content);
+  assert.equal(data.name, 'vframe');
+  assert.ok(body.trim().length > 80);
 
-test('Ponytail is one credited vendor skill', async () => {
-  const { skills } = await discoverSkills(path.join(repo, 'standalone'));
-  for (const name of ponytailFamily) {
-    const { data, body } = await readSkill(name);
-    assert.equal(data.license, 'MIT');
-    assert.equal(data.version ?? null, null, 'upstream vendor content must not gain a synthetic version');
-    assert.equal(data.source, 'https://github.com/DietrichGebert/ponytail');
-    assert.equal(data['source-commit'], ponytailCommit);
-    assert.ok(body.includes('ponytail'));
-    assert.equal(skills.get(name).name, name);
-  }
+  const license = await fs.readFile(skillPath(repo, 'vframe', 'LICENSE'), 'utf8');
+  assert.match(license, /MIT License/);
 });
 
 test('provenance document pins external sources and promises no vendored-text dependency', async () => {
   const provenance = await fs.readFile(path.join(repo, 'VENDORED.md'), 'utf8');
-  assert.match(provenance, new RegExp(ponytailCommit));
+  assert.match(provenance, new RegExp(pstackCommit));
   assert.match(provenance, new RegExp(openaiCommit));
-  assert.match(provenance, /DietrichGebert\/ponytail/);
+  assert.match(provenance, /cursor\/plugins/);
   assert.match(provenance, /openai\/skills/);
-  assert.match(provenance, /license/i);
-  assert.match(provenance, /source-commit/i);
+  assert.match(provenance, /MIT/i);
   assert.match(provenance, /No external source text is a dependency/);
-  assert.doesNotMatch(provenance, /\| browser-control \|/i);
-  assert.doesNotMatch(provenance, /\| github-workflow \|/i);
-  // Plain-string patterns, not /.../ literals: an escaped \/ before the name
-  // would read as a slash invocation to the retired-reference guard.
-  assert.doesNotMatch(provenance, new RegExp('standalone/github-workflow/SKILL[.]md'));
-  assert.doesNotMatch(provenance, new RegExp('pi-usage-maintenance|pi-setup-maintenance', 'i'));
 });

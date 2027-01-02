@@ -40,21 +40,6 @@ test('ship runs poteto-mode inside and uses interrogate when no reviewer is conf
   assert.match(ship, /PRs?[^.]*`\/land`[^.]*readiness/i);
 });
 
-test('grill keeps product questions and can hand off to interrogate', async () => {
-  const grill = await skill('grill');
-  assert.match(grill, /product intent/);
-  assert.match(grill, /\/how/);
-  assert.match(grill, /\/architect/);
-  assert.match(grill, /\/interrogate/);
-  assert.match(grill, /\/interrogate[^.]*(?:does not|never) apply[^.]*verdict/i);
-});
-
-test('issues names a verify-<app> feature when one exists', async () => {
-  const issues = await skill('issues');
-  assert.match(issues, /verify-<app>/);
-  assert.match(issues, /features\/<feature>\.md/);
-});
-
 test('snapshot maps to ketchup and keeps the resume note', async () => {
   const snapshot = await skill('snapshot');
   assert.match(snapshot, /\/ketchup/);
@@ -63,10 +48,6 @@ test('snapshot maps to ketchup and keeps the resume note', async () => {
   assert.match(snapshot, /vskills record/);
 });
 
-// pstack skills are model-invocable and install into ~/.agents/packs/pstack,
-// not beside the catalogue skill that calls them. A fallback that says
-// "sibling directory" points at a path that does not exist in this repo or in
-// a pack install.
 test('ship and resume-work fall back to the pstack pack path, not a sibling directory', async () => {
   for (const name of ['ship', 'resume-work']) {
     const text = await skill(name);
@@ -75,11 +56,4 @@ test('ship and resume-work fall back to the pstack pack path, not a sibling dire
     assert.match(text, /\$VSKILLS_PACK_PSTACK/, name);
     assert.match(text, /pstack:/, name);
   }
-});
-
-test('route does not list poteto-mode as a destination', async () => {
-  const route = await skill('route');
-  assert.match(route, /\/poteto-mode[^.]*(?:inside|within) `ship`/i);
-  const table = route.slice(route.indexOf('| Intent |'), route.indexOf('## The usual sequences'));
-  assert.doesNotMatch(table, /poteto-mode|ketchup|interrogate/);
 });

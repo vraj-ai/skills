@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1240" height="470" viewBox="0 0 1240 470" role="img" aria-labelledby="t d">
   <title id="t">How /ship and /land work</title>
-  <desc id="d">An idea or issue enters /ship. A feature runs context, design, issues, build, proof and review. A small task starts at build. /land merges the verified run. Solo small and straightforward medium tasks can defer the record. /snapshot saves progress and /resume-work verifies it before continuing.</desc>
+  <desc id="d">An idea enters /ship. A feature runs principles, goals, research, build, fail-closed proof and independent review. A small task starts at build. /land merges the verified run. Solo small and straightforward medium tasks can defer the record. /snapshot saves progress and /resume-work verifies it before continuing.</desc>
   <style>
     .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
@@ -40,33 +40,33 @@
   <g class="sans" text-anchor="middle">
     <rect class="box" x="180" y="78" width="130" height="96" rx="12" style="animation-delay:0s"/>
     <text x="245" y="104" class="dim" font-size="12">1</text>
-    <text x="245" y="126" class="fg" font-size="17" font-weight="700">Context</text>
-    <text x="245" y="148" class="dim" font-size="12">recall · how · why</text>
-    <text x="245" y="164" class="dim" font-size="12">teach</text>
+    <text x="245" y="126" class="fg" font-size="17" font-weight="700">Principles</text>
+    <text x="245" y="148" class="dim" font-size="12">tradeoffs · defaults</text>
+    <text x="245" y="164" class="dim" font-size="12">hard invariants</text>
 
     <rect class="box" x="325" y="78" width="130" height="96" rx="12" style="animation-delay:1.2s"/>
     <text x="390" y="104" class="dim" font-size="12">2</text>
-    <text x="390" y="126" class="fg" font-size="17" font-weight="700">Design</text>
-    <text x="390" y="148" class="dim" font-size="12">data shape · architect</text>
-    <text x="390" y="164" class="dim" font-size="12">prototype · grill</text>
+    <text x="390" y="126" class="fg" font-size="17" font-weight="700">Goals</text>
+    <text x="390" y="148" class="dim" font-size="12">priority order</text>
+    <text x="390" y="164" class="dim" font-size="12">verification bar</text>
 
     <rect class="box" x="470" y="78" width="130" height="96" rx="12" style="animation-delay:2.4s"/>
     <text x="535" y="104" class="dim" font-size="12">3</text>
-    <text x="535" y="126" class="fg" font-size="17" font-weight="700">Issues</text>
-    <text x="535" y="148" class="dim" font-size="12">one per unit</text>
-    <text x="535" y="164" class="dim" font-size="12">+ Verification</text>
+    <text x="535" y="126" class="fg" font-size="17" font-weight="700">Research</text>
+    <text x="535" y="148" class="dim" font-size="12">primary sources</text>
+    <text x="535" y="164" class="dim" font-size="12">falsifying check</text>
 
     <rect class="box" x="615" y="78" width="130" height="96" rx="12" style="animation-delay:3.6s"/>
     <text x="680" y="104" class="dim" font-size="12">4</text>
     <text x="680" y="126" class="fg" font-size="17" font-weight="700">Build</text>
-    <text x="680" y="148" class="dim" font-size="12">poteto-mode</text>
-    <text x="680" y="164" class="dim" font-size="12">playbook</text>
+    <text x="680" y="148" class="dim" font-size="12">lean or guided</text>
+    <text x="680" y="164" class="dim" font-size="12">smallest diff</text>
 
     <rect class="box" x="760" y="78" width="130" height="96" rx="12" style="animation-delay:4.8s"/>
     <text x="825" y="104" class="dim" font-size="12">5</text>
     <text x="825" y="126" class="fg" font-size="17" font-weight="700">Prove</text>
-    <text x="825" y="148" class="dim" font-size="12">verify-&lt;app&gt;</text>
-    <text x="825" y="164" class="dim" font-size="12">on the real surface</text>
+    <text x="825" y="148" class="dim" font-size="12">record verify</text>
+    <text x="825" y="164" class="dim" font-size="12">+ verify-&lt;app&gt;</text>
 
     <rect class="box" x="905" y="78" width="145" height="96" rx="12" style="animation-delay:6.0s"/>
     <text x="977" y="104" class="dim" font-size="12">6</text>
